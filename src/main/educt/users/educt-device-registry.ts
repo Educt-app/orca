@@ -4,6 +4,7 @@ import type {
   DeviceKeyLookup
 } from '../../runtime/rpc/server/pairing/device-entry'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
+import { setEductAdmission } from './educt-admission'
 import {
   eductParentsIn,
   eductUserOfDevice,
@@ -15,23 +16,24 @@ import { EductUsersReader, type EductUsersRuntimeState } from './educt-users-rea
 let activeRegistry: EductDeviceRegistry | null = null
 
 /** The pairing registry, where a paired device signs in only if educt-users.json names its person.
- *  Every sign-in and every request goes through these three checks. When a reload takes a device's
- *  person away, `onRefused` gets its id so its open connections can be closed. Construction throws
- *  while the file is unusable, which the caller reports as an unavailable registry, so clients
- *  retry instead of treating themselves as revoked. Without the file it is upstream's registry. */
+ *  Every sign-in and every request goes through these three checks, and push targets ask
+ *  `eductAdmitsDevice`. When a reload takes a device's person away, `onRefused` gets its id so its
+ *  open connections can be closed. Construction throws while the file is unusable, which the caller
+ *  reports as an unavailable registry, so clients retry instead of treating themselves as revoked.
+ *  Without the file it is upstream's registry. */
 export class EductDeviceRegistry extends DeviceRegistry {
   private readonly users: EductUsersReader
 
   constructor(userDataPath: string, onRefused: (deviceIds: string[]) => void = () => {}) {
     super(userDataPath)
     this.users = new EductUsersReader(eductUsersPath(userDataPath), (state) => {
-      const refused = this.refusedIn(state)
-      this.forgetPushOf(refused)
+      const refused = this.listDevices()
+        .filter((device) => !this.admittedIn(state, device))
+        .map((device) => device.deviceId)
       if (refused.length > 0) {
         onRefused(refused)
       }
     })
-    this.forgetPushOf(this.refusedIn(this.users.current()))
   }
 
   /** Waits for a read of educt-users.json that sees every write made before the call. */
@@ -46,6 +48,12 @@ export class EductDeviceRegistry extends DeviceRegistry {
   userOf(deviceId: string): EductUser | null {
     const state = this.users.current()
     return state.kind === 'on' ? eductUserOfDevice(state.file, deviceId, this.parentsOf) : null
+  }
+
+  /** A device id this registry does not hold is not its to refuse. */
+  admitsDeviceId(deviceId: string): boolean {
+    const device = this.listDevices().find((entry) => entry.deviceId === deviceId)
+    return !device || this.admitted(device)
   }
 
   override validateToken(token: string): DeviceEntry | null {
@@ -77,35 +85,22 @@ export class EductDeviceRegistry extends DeviceRegistry {
     )
   }
 
-  private refusedIn(state: EductUsersRuntimeState): string[] {
-    return this.listDevices()
-      .filter((device) => !this.admittedIn(state, device))
-      .map((device) => device.deviceId)
-  }
-
-  // Push targets come from the unfiltered device list: a refused phone keeps no registration, or it
-  // would go on receiving agent notifications. It registers again when it signs in once more.
-  private forgetPushOf(deviceIds: readonly string[]): void {
-    for (const deviceId of deviceIds) {
-      const device = this.listDevices().find((entry) => entry.deviceId === deviceId)
-      if (device?.pushRegistration) {
-        this.setPushRegistration(deviceId, null)
-      }
-    }
-  }
-
   private readonly parentsOf = (deviceId: string): readonly (string | undefined)[] =>
     eductParentsIn(this.listDevices())(deviceId)
 }
 
-/** Pairing identity can load again in the same process: the registry it replaces stops watching. */
+/** Pairing identity can load again in the same process: the registry it replaces stops watching
+ *  first, so a failed replacement leaves no watcher and no stale answers behind. */
 export function createEductDeviceRegistry(
   userDataPath: string,
   onRefused?: (deviceIds: string[]) => void
 ): EductDeviceRegistry {
-  const registry = new EductDeviceRegistry(userDataPath, onRefused)
   activeRegistry?.closeUsers()
+  activeRegistry = null
+  setEductAdmission(null)
+  const registry = new EductDeviceRegistry(userDataPath, onRefused)
   activeRegistry = registry
+  setEductAdmission((deviceId) => registry.admitsDeviceId(deviceId))
   return registry
 }
 

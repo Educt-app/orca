@@ -20,6 +20,7 @@ Todo código novo fica em `src/main/educt/`, e os comandos de administração em
 | `src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts` | Cria o registro de aparelhos da Educt (`createEductDeviceRegistry`) no lugar do `DeviceRegistry` | EDU-1401 |
 | `src/main/runtime/rpc/callers/rpc-caller-typed-by.ts`       | A mensagem de um aparelho ligado leva o nome do usuário (`eductTypedByOf`)                       | EDU-1401 |
 | `config/main-sync-fs-baseline.txt`                          | Exceção para a leitura única de `educt-users.json` na partida do servidor                        | EDU-1401 |
+| `src/main/runtime/push/push-target-registry.ts`             | Celular sem usuário não é destino de push (`eductAdmitsDevice`)                                  | EDU-1401 |
 
 ## Usuários
 
@@ -29,7 +30,8 @@ Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado
 - Se ele sobe sem o arquivo, age como o upstream: todo aparelho pareado age como dono. Criar o arquivo depois liga os usuários na hora.
 - Com o arquivo, aparelho sem usuário é recusado no login e em cada pedido.
 - Herdam o usuário, como no upstream: a chave derivada de um aparelho, o celular repassado por ele e o pareamento próprio que esse celular cria. Um aparelho pareado a partir do terminal de outro (`orca-ide pair` rodado lá) precisa de `bind` próprio.
-- O servidor relê o arquivo assim que ele muda: observa a pasta e, se não conseguir, confere o arquivo a cada 1 segundo. Quando um aparelho perde o usuário, as conexões abertas dele são fechadas e o registro de notificações do celular é apagado, para ele não receber mais avisos dos agentes. Isso também vale para quem já está sem usuário quando o servidor sobe.
+- O servidor relê o arquivo assim que ele muda: observa a pasta e, se não conseguir, confere o arquivo a cada 1 segundo. Quando um aparelho perde o usuário, as conexões abertas dele são fechadas.
+- Celular sem usuário não recebe avisos dos agentes nem contagem no ícone. O registro de notificações dele fica intacto, então os avisos voltam se ele for ligado de novo.
 - Depois de subir, o servidor só aplica um arquivo válido. Se o arquivo ficar inválido, sumir ou não puder ser lido, ele mantém a última versão válida e registra o erro no log uma vez. Isso cobre editor que grava aos pedaços ou renomeia antes de salvar.
 - Se o servidor sobe com o arquivo inválido ou ilegível, o pareamento fica indisponível (`device_registry_unavailable`): os clientes tentam de novo, sem se achar revogados. Corrija o arquivo e reinicie o servidor.
 - Para desligar os usuários: apague o arquivo e reinicie o servidor.

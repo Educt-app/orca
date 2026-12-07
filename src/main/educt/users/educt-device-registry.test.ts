@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
+import { livePushTargets } from '../../runtime/push/push-target-registry'
 import { createEductDeviceRegistry } from './educt-device-registry'
 import { eductTypedByOf } from './educt-typed-by'
 import {
@@ -158,26 +159,26 @@ describe('Educt device registry', () => {
     })
   })
 
-  it('drops the push registration of a phone that loses its person, also at start', async () => {
+  it('keeps a refused phone out of push targets without touching its registration', async () => {
     const registration = { registrationId: 'r1', filter: {}, expiresAt: FAR_FUTURE }
     const registry = createEductDeviceRegistry(dir)
     const phone = registry.addDevice('Phone', 'mobile')
     registry.updateLastSeen(phone.deviceId)
     registry.setPushRegistration(phone.deviceId, registration)
-    const pushOf = (r: typeof registry) =>
-      r.listDevices().find((device) => device.deviceId === phone.deviceId)?.pushRegistration
+    const targets = () => livePushTargets(registry.listDevices(), 0).map((t) => t.deviceId)
     writeUsers(users({ [phone.deviceId]: 'ana' }))
     await registry.refreshUsers()
-    expect(pushOf(registry)?.registrationId).toBe('r1')
+    expect(targets()).toEqual([phone.deviceId])
 
     writeUsers(users({}))
     await registry.refreshUsers()
-    expect(pushOf(registry)).toBeUndefined()
+    expect(targets()).toEqual([])
+    const kept = registry.listDevices().find((device) => device.deviceId === phone.deviceId)
+    expect(kept?.pushRegistration?.registrationId).toBe('r1')
 
-    registry.setPushRegistration(phone.deviceId, registration)
-    registry.closeUsers()
-    const restarted = createEductDeviceRegistry(dir)
-    expect(pushOf(restarted)).toBeUndefined()
+    writeUsers(users({ [phone.deviceId]: 'ana' }))
+    await registry.refreshUsers()
+    expect(targets()).toEqual([phone.deviceId])
   })
 })
 
