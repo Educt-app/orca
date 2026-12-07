@@ -148,7 +148,11 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     }
     let deviceRegistry: DeviceRegistry
     try {
-      deviceRegistry = createEductDeviceRegistry(this.userDataPath)
+      deviceRegistry = createEductDeviceRegistry(this.userDataPath, (deviceIds) => {
+        for (const deviceId of deviceIds) {
+          this.mobileSocketWiring?.terminateDeviceConnections(deviceId)
+        }
+      })
     } catch (error) {
       console.error('[runtime] Failed to initialize pairing registry:', error)
       return {

@@ -25,11 +25,13 @@ Todo código novo fica em `src/main/educt/`, e os comandos de administração em
 Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado do `orca-devices.json`. Cada aparelho pareado é ligado a um usuário.
 
 - Sem o arquivo, o servidor age como o upstream: todo aparelho pareado age como dono.
-- Com o arquivo, aparelho sem usuário é recusado no login e em cada pedido. O celular e as chaves derivadas de um aparelho herdam o usuário dele.
-- Arquivo inválido recusa todo mundo, até ser corrigido.
-- O servidor relê o arquivo em segundo plano, no máximo a cada 1 segundo. Uma mudança vale a partir da releitura seguinte. Para fechar na hora a conexão de um aparelho, use `orca-ide pair revoke <deviceId>`.
+- Com o arquivo, aparelho sem usuário é recusado no login e em cada pedido.
+- Herdam o usuário só a chave derivada de um aparelho e o celular repassado por ele, como no upstream. Um aparelho pareado a partir do terminal de outro (`orca-ide pair` rodado lá) precisa de `bind` próprio.
+- Arquivo inválido recusa todo mundo, até ser corrigido. Enquanto o arquivo não pode ser lido (logo depois de o servidor subir, ou erro de disco), o cliente recebe "indisponível" e tenta de novo.
+- O servidor relê o arquivo assim que ele muda (observa a pasta) e, como reserva, no máximo a cada 1 segundo. Quando um aparelho perde o usuário, as conexões abertas dele são fechadas.
 - A mensagem de um aparelho ligado aparece no Orca oficial como "From <nome>", em todos os clientes, inclusive no do próprio autor. O servidor não tem conta de dono para comparar.
 - O papel (`admin`, `member`, `reader`) já fica gravado, mas ainda não limita nada (EDU-1403).
+- O compartilhamento em time do upstream (`src/main/bots/team-share/`) não passa por essa checagem. Ele só liga com o servidor logado numa conta do Orca Cloud que tenha a flag `bots.teamSharing`. Não logue o servidor numa conta assim.
 
 Comandos, no servidor, na pasta do fork:
 
@@ -46,7 +48,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/educt/educt-u
 | `unbind <deviceId>`       | Desliga um aparelho                                          |
 | `remove <id>`             | Apaga o usuário e desliga os aparelhos dele                  |
 
-Sem `--user-data`, a pasta é a do servidor: `ORCA_USER_DATA`, ou `$XDG_DATA_HOME/Orca`, ou `~/.orca`.
+Sem `--user-data`, a pasta é a mesma que o `orca-ide serve` usa: `ORCA_USER_DATA_PATH`, ou o padrão do sistema (Linux: `$XDG_CONFIG_HOME/orca` ou `~/.config/orca`). O comando mostra a pasta antes de tudo e não grava numa pasta sem `orca-devices.json`. Antes de gravar, ele valida o arquivo com o mesmo leitor do servidor.
 
 ## Ambiente
 

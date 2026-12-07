@@ -2,7 +2,7 @@
 // Educt fork: manage the people in educt-users.json on the server (see EDUCT.md).
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 import {
   EDUCT_ROLES,
@@ -22,11 +22,26 @@ const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-
   unbind <deviceId>             desliga um aparelho
   remove <id>                   apaga o usuário e desliga os aparelhos dele
 
-Pasta de dados: --user-data, ou ORCA_USER_DATA, ou $XDG_DATA_HOME/Orca, ou ~/.orca.`
+Pasta de dados: --user-data, ou ORCA_USER_DATA_PATH, ou a do orca-ide serve
+(Linux: $XDG_CONFIG_HOME/orca ou ~/.config/orca).`
 
 function fail(message) {
   process.stderr.write(`${message}\n`)
   process.exit(1)
+}
+
+// The same folder `orca-ide serve` hands its server (resolveLaunchUserDataPath).
+function platformUserDataPath() {
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Application Support', 'orca')
+  }
+  if (process.platform === 'win32') {
+    if (!process.env.APPDATA) {
+      fail('APPDATA não está definido. Use --user-data.')
+    }
+    return join(process.env.APPDATA, 'orca')
+  }
+  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca')
 }
 
 function userDataPath(args) {
@@ -37,14 +52,11 @@ function userDataPath(args) {
       fail('--user-data precisa de uma pasta')
     }
     args.splice(index, 2)
-    return value
+    return resolve(value)
   }
-  if (process.env.ORCA_USER_DATA) {
-    return process.env.ORCA_USER_DATA
-  }
-  return process.env.XDG_DATA_HOME
-    ? join(process.env.XDG_DATA_HOME, 'Orca')
-    : join(homedir(), '.orca')
+  return process.env.ORCA_USER_DATA_PATH
+    ? resolve(process.env.ORCA_USER_DATA_PATH)
+    : platformUserDataPath()
 }
 
 function readDevices(dataPath) {
@@ -68,12 +80,33 @@ function readUsers(dataPath) {
   return parsed
 }
 
+// Checked with the server's own parser first: a file it rejects would refuse every device.
 // Atomic and owner-only: the server may read the file at any moment.
 function writeEductUsers(dataPath, file) {
+  const invalid = parseEductUsers(JSON.stringify(file))
+  if (typeof invalid === 'string') {
+    fail(`Nada foi gravado: ${invalid}.`)
+  }
   const path = eductUsersPath(dataPath)
   const temporary = `${path}.${process.pid}.tmp`
   writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
   renameSync(temporary, path)
+}
+
+// A key fork and a relayed phone answer for the device they came from, as on the server.
+function parentsIn(devices) {
+  return (deviceId) => {
+    const row = devices.find((device) => device.deviceId === deviceId)
+    return row ? [row.parentDeviceId, row.forkedFrom] : []
+  }
+}
+
+function requireServerFolder(dataPath) {
+  if (!existsSync(join(dataPath, DEVICES_FILENAME))) {
+    fail(
+      `${dataPath} não tem ${DEVICES_FILENAME}: não é a pasta de dados de um servidor do Orca. Use --user-data.`
+    )
+  }
 }
 
 function requireRole(role) {
@@ -92,9 +125,13 @@ function revokeHint(deviceIds) {
   if (deviceIds.length > 0) {
     const commands = deviceIds.map((deviceId) => `  orca-ide pair revoke ${deviceId}\n`).join('')
     process.stdout.write(
-      `O servidor relê o arquivo no máximo a cada 1 segundo e recusa o aparelho a partir daí. Para fechar a conexão na hora:\n${commands}`
+      `O servidor relê o arquivo assim que ele muda e fecha as conexões desses aparelhos. Para apagar o pareamento:\n${commands}`
     )
   }
+}
+
+function printDevice(device) {
+  process.stdout.write(`    ${device.deviceId}  ${device.name ?? ''}  [${device.scope ?? ''}]\n`)
 }
 
 function list(dataPath) {
@@ -106,39 +143,56 @@ function list(dataPath) {
     return
   }
   const devices = readDevices(dataPath)
-  const parentsOf = (deviceId) => {
-    const row = devices.find((device) => device.deviceId === deviceId)
-    return row ? [row.parentDeviceId, row.forkedFrom, row.createdByDeviceId] : []
-  }
+  const parentsOf = parentsIn(devices)
   for (const user of file.users) {
     process.stdout.write(`${user.id}  ${user.name}  (${user.role})\n`)
     for (const device of devices) {
       if (eductUserOfDevice(file, device.deviceId, parentsOf)?.id === user.id) {
-        process.stdout.write(
-          `    ${device.deviceId}  ${device.name ?? ''}  [${device.scope ?? ''}]\n`
-        )
+        printDevice(device)
       }
     }
   }
   const unbound = devices.filter((device) => !eductUserOfDevice(file, device.deviceId, parentsOf))
   if (unbound.length > 0) {
     process.stdout.write('Aparelhos sem usuário (recusados):\n')
-    for (const device of unbound) {
-      process.stdout.write(
-        `    ${device.deviceId}  ${device.name ?? ''}  [${device.scope ?? ''}]\n`
+    unbound.forEach(printDevice)
+  }
+}
+
+function unbind(dataPath, file, deviceId) {
+  if (file && file.devices[deviceId] === undefined) {
+    const devices = readDevices(dataPath)
+    const user = eductUserOfDevice(file, deviceId, parentsIn(devices))
+    if (user) {
+      const row = devices.find((device) => device.deviceId === deviceId)
+      const source = row?.parentDeviceId ?? row?.forkedFrom
+      fail(
+        `${deviceId} herda o usuário ${user.id} do aparelho ${source}. Desligue ${source} ou apague o pareamento com: orca-ide pair revoke ${deviceId}`
       )
     }
   }
+  if (!file || file.devices[deviceId] === undefined) {
+    fail(`Aparelho sem vínculo: ${deviceId}`)
+  }
+  delete file.devices[deviceId]
+  writeEductUsers(dataPath, file)
+  process.stdout.write(`${deviceId} desligado\n`)
+  revokeHint([deviceId])
 }
 
 function main() {
   const args = process.argv.slice(2)
   const dataPath = userDataPath(args)
   const [command, ...rest] = args
+  process.stdout.write(`Pasta de dados: ${dataPath}\n`)
   if (command === 'list') {
     list(dataPath)
     return
   }
+  if (!['add', 'role', 'bind', 'unbind', 'remove'].includes(command)) {
+    fail(USAGE)
+  }
+  requireServerFolder(dataPath)
   const file = readUsers(dataPath)
   if (command === 'add') {
     const [id, name, role] = rest
@@ -181,30 +235,19 @@ function main() {
     return
   }
   if (command === 'unbind') {
-    const [deviceId] = rest
-    if (!file || file.devices[deviceId] === undefined) {
-      fail(`Aparelho sem vínculo: ${deviceId}`)
-    }
+    unbind(dataPath, file, rest[0])
+    return
+  }
+  const [id] = rest
+  requireUser(file, id)
+  const deviceIds = Object.keys(file.devices).filter((deviceId) => file.devices[deviceId] === id)
+  file.users = file.users.filter((user) => user.id !== id)
+  for (const deviceId of deviceIds) {
     delete file.devices[deviceId]
-    writeEductUsers(dataPath, file)
-    process.stdout.write(`${deviceId} desligado\n`)
-    revokeHint([deviceId])
-    return
   }
-  if (command === 'remove') {
-    const [id] = rest
-    requireUser(file, id)
-    const deviceIds = Object.keys(file.devices).filter((deviceId) => file.devices[deviceId] === id)
-    file.users = file.users.filter((user) => user.id !== id)
-    for (const deviceId of deviceIds) {
-      delete file.devices[deviceId]
-    }
-    writeEductUsers(dataPath, file)
-    process.stdout.write(`Removido: ${id}\n`)
-    revokeHint(deviceIds)
-    return
-  }
-  fail(USAGE)
+  writeEductUsers(dataPath, file)
+  process.stdout.write(`Removido: ${id}\n`)
+  revokeHint(deviceIds)
 }
 
 main()

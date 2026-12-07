@@ -98,10 +98,27 @@ describe('Educt device registry', () => {
     expect(registry.validateToken(desktop.token)).toBeNull()
   })
 
-  it('refuses everyone until the first read of educt-users.json lands', () => {
+  it('answers unavailable, not refused, until the first read of educt-users.json lands', () => {
     const registry = createEductDeviceRegistry(dir)
     const desktop = registry.addDevice('Desktop', 'runtime')
+    registry.updateLastSeen(desktop.deviceId)
+    const keyed = registry.forkDeviceKey(desktop.deviceId, KEY, 'Browser')
     expect(registry.validateToken(desktop.token)).toBeNull()
+    expect(registry.lookupDeviceKey(keyed.deviceId)).toEqual({ kind: 'unavailable' })
+  })
+
+  it('reports devices that lose their person so their connections can close', async () => {
+    const refused: string[][] = []
+    const registry = createEductDeviceRegistry(dir, (deviceIds) => refused.push(deviceIds))
+    await registry.refreshUsers()
+    const desktop = registry.addDevice('Desktop', 'runtime')
+    writeUsers(users({ [desktop.deviceId]: 'ana' }))
+    await registry.refreshUsers()
+    expect(refused).toEqual([])
+
+    writeUsers(users({}))
+    await registry.refreshUsers()
+    expect(refused).toEqual([[desktop.deviceId]])
   })
 
   it('stamps messages from a bound device with the person from the file', async () => {
