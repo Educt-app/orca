@@ -13,11 +13,40 @@ A branch de cada task usa o nome que o Linear gera ("Copy git branch name").
 
 ## Onde fica o código da Educt
 
-Todo código novo fica em `src/main/educt/`. Fora dessa pasta entram só os pontos de integração, listados na tabela abaixo. Isso mantém a sincronização com o upstream sem conflito fora desses pontos.
+Todo código novo fica em `src/main/educt/`, e os comandos de administração em `config/scripts/educt/`. Fora dessas pastas entram só os pontos de integração, listados na tabela abaixo. Isso mantém a sincronização com o upstream sem conflito fora desses pontos.
 
-| Arquivo do upstream | O que muda | Task |
-| ------------------- | ---------- | ---- |
-| (nenhum ainda)      |            |      |
+| Arquivo do upstream                                         | O que muda                                                                                       | Task     |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------- |
+| `src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts` | Cria o registro de aparelhos da Educt (`createEductDeviceRegistry`) no lugar do `DeviceRegistry` | EDU-1401 |
+| `src/main/runtime/rpc/callers/rpc-caller-typed-by.ts`       | A mensagem de um aparelho ligado leva o nome do usuário (`eductTypedByOf`)                       | EDU-1401 |
+
+## Usuários
+
+Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado do `orca-devices.json`. Cada aparelho pareado é ligado a um usuário.
+
+- Sem o arquivo, o servidor age como o upstream: todo aparelho pareado age como dono.
+- Com o arquivo, aparelho sem usuário é recusado no login e em cada pedido. O celular e as chaves derivadas de um aparelho herdam o usuário dele.
+- Arquivo inválido recusa todo mundo, até ser corrigido.
+- O servidor relê o arquivo em segundo plano, no máximo a cada 1 segundo. Uma mudança vale a partir da releitura seguinte. Para fechar na hora a conexão de um aparelho, use `orca-ide pair revoke <deviceId>`.
+- A mensagem de um aparelho ligado aparece no Orca oficial como "From <nome>", em todos os clientes, inclusive no do próprio autor. O servidor não tem conta de dono para comparar.
+- O papel (`admin`, `member`, `reader`) já fica gravado, mas ainda não limita nada (EDU-1403).
+
+Comandos, no servidor, na pasta do fork:
+
+```bash
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/educt/educt-users.mjs <comando> [--user-data <pasta>]
+```
+
+| Comando                   | O que faz                                                    |
+| ------------------------- | ------------------------------------------------------------ |
+| `list`                    | Usuários, aparelhos de cada um e aparelhos sem usuário       |
+| `add <id> <nome> <papel>` | Cadastra. O primeiro `add` cria o arquivo e liga a recusa    |
+| `role <id> <papel>`       | Troca o papel                                                |
+| `bind <deviceId> <id>`    | Liga um aparelho. O `deviceId` sai de `orca-ide pair --json` |
+| `unbind <deviceId>`       | Desliga um aparelho                                          |
+| `remove <id>`             | Apaga o usuário e desliga os aparelhos dele                  |
+
+Sem `--user-data`, a pasta é a do servidor: `ORCA_USER_DATA`, ou `$XDG_DATA_HOME/Orca`, ou `~/.orca`.
 
 ## Ambiente
 

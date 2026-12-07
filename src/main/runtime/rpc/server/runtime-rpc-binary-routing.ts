@@ -2,7 +2,8 @@ import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
-import { DeviceRegistry } from './pairing/device-registry'
+import type { DeviceRegistry } from './pairing/device-registry'
+import { createEductDeviceRegistry } from '../../../educt/users/educt-device-registry'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
 import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
@@ -147,7 +148,7 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     }
     let deviceRegistry: DeviceRegistry
     try {
-      deviceRegistry = new DeviceRegistry(this.userDataPath)
+      deviceRegistry = createEductDeviceRegistry(this.userDataPath)
     } catch (error) {
       console.error('[runtime] Failed to initialize pairing registry:', error)
       return {

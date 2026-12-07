@@ -5,6 +5,7 @@ import type { DeviceSelfRpcContext, RpcContext } from '../core'
 import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
 import type { RpcCallerScope } from './rpc-caller-scope'
 import { isOwnersView } from '../../../bots/team-share/teammate-view-caller'
+import { eductTypedByOf } from '../../../educt/users/educt-typed-by'
 
 /** Where a message was typed, from the transport alone; unknown callers stamp nothing. A paired
  *  device keeps the account it claims as of now (a desktop's from its own connection; a phone's from
@@ -44,6 +45,10 @@ export function typedByOf(context: {
       deviceId: caller.deviceId,
       ...(claim && hostAccountId ? { own: claim.id === hostAccountId } : {})
     }
+  }
+  const eductTypedBy = eductTypedByOf(caller.deviceId, claim)
+  if (eductTypedBy) {
+    return eductTypedBy
   }
   if (!claim) {
     return { by: 'device', deviceId: caller.deviceId }
