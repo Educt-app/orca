@@ -31,7 +31,7 @@ Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado
 - Com o arquivo, aparelho sem usuário é recusado no login e em cada pedido.
 - Herdam o usuário, como no upstream: a chave derivada de um aparelho, o celular repassado por ele e o pareamento próprio que esse celular cria. Um aparelho pareado a partir do terminal de outro (`orca-ide pair` rodado lá) precisa de `bind` próprio.
 - O servidor relê o arquivo assim que ele muda: observa a pasta e, se não conseguir, confere o arquivo a cada 1 segundo. Quando um aparelho perde o usuário, as conexões abertas dele são fechadas.
-- Celular sem usuário não recebe avisos dos agentes nem contagem no ícone. O registro de notificações dele fica intacto, então os avisos voltam se ele for ligado de novo.
+- Celular sem usuário não recebe avisos dos agentes, e a contagem no ícone dele para de ser atualizada: fica no último valor, sem zerar. O registro de notificações fica intacto. Se o celular for ligado de novo, os avisos voltam, e a contagem volta a ser atualizada quando ela mudar.
 - Depois de subir, o servidor só aplica um arquivo válido. Se o arquivo ficar inválido, sumir ou não puder ser lido, ele mantém a última versão válida e registra o erro no log uma vez. Isso cobre editor que grava aos pedaços ou renomeia antes de salvar.
 - Se o servidor sobe com o arquivo inválido ou ilegível, o pareamento fica indisponível (`device_registry_unavailable`): os clientes tentam de novo, sem se achar revogados. Corrija o arquivo e reinicie o servidor.
 - Para desligar os usuários: apague o arquivo e reinicie o servidor.
