@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Educt fork: manage the people in educt-users.json on the server (see EDUCT.md).
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -106,10 +106,18 @@ function parentsIn(devices) {
   }
 }
 
+// The server must be able to read what this writes: run as the user who owns its folder.
 function requireServerFolder(dataPath) {
-  if (!existsSync(join(dataPath, DEVICES_FILENAME))) {
+  const devicesPath = join(dataPath, DEVICES_FILENAME)
+  if (!existsSync(devicesPath)) {
     fail(
       `${dataPath} não tem ${DEVICES_FILENAME}: não é a pasta de dados de um servidor do Orca. Use --user-data.`
+    )
+  }
+  const owner = statSync(devicesPath).uid
+  if (typeof process.getuid === 'function' && process.getuid() !== owner) {
+    fail(
+      `Rode como o usuário dono do servidor (uid ${owner}), sem sudo: o servidor precisa ler o arquivo que este comando grava.`
     )
   }
 }
@@ -158,16 +166,20 @@ function list(dataPath) {
     }
   }
   const unbound = devices.filter((device) => !eductUserOfDevice(file, device.deviceId, parentsOf))
-  // A row never signed in with is an offer printed by `orca-ide pair`, not a device in use.
-  const used = unbound.filter((device) => device.lastSeenAt > 0)
-  const offers = unbound.filter((device) => !(device.lastSeenAt > 0))
-  if (used.length > 0) {
-    process.stdout.write('Aparelhos sem usuário (recusados):\n')
-    used.forEach(printDevice)
+  // A refused device never records a sign-in, so lastSeenAt only tells who got in before users.
+  const seen = unbound.filter((device) => device.lastSeenAt > 0)
+  const neverIn = unbound.filter((device) => !(device.lastSeenAt > 0))
+  if (seen.length > 0) {
+    process.stdout.write(
+      'Sem usuário, já entraram antes de os usuários serem ligados (recusados):\n'
+    )
+    seen.forEach(printDevice)
   }
-  if (offers.length > 0) {
-    process.stdout.write('Ofertas de pareamento ainda não usadas, sem usuário:\n')
-    offers.forEach(printDevice)
+  if (neverIn.length > 0) {
+    process.stdout.write(
+      'Sem usuário, nunca entraram (ofertas de pareamento não usadas ou aparelhos recusados):\n'
+    )
+    neverIn.forEach(printDevice)
   }
 }
 
@@ -185,6 +197,12 @@ function unbind(dataPath, file, deviceId) {
     fail(`Aparelho sem vínculo: ${deviceId}`)
   }
   delete file.devices[deviceId]
+  const still = eductBindingOf(file, deviceId, parentsIn(readDevices(dataPath)))
+  if (still) {
+    fail(
+      `Nada foi gravado: sem o vínculo próprio, ${deviceId} continuaria entrando como ${still.user.id} pelo aparelho ${still.boundDeviceId}. Desligue ${still.boundDeviceId} ou apague o pareamento com: orca-ide pair revoke ${deviceId}`
+    )
+  }
   writeEductUsers(dataPath, file)
   process.stdout.write(`${deviceId} desligado\n`)
   revokeHint([deviceId])
@@ -239,6 +257,16 @@ function main() {
     if (!readDevices(dataPath).some((device) => device.deviceId === deviceId)) {
       fail(`Aparelho não encontrado em ${DEVICES_FILENAME}: ${deviceId}`)
     }
+    const current = file.devices[deviceId]
+    if (current === id) {
+      process.stdout.write(`${deviceId} já estava ligado a ${id}\n`)
+      return
+    }
+    if (current !== undefined) {
+      fail(
+        `${deviceId} já está ligado a ${current}. Rode unbind antes. Para cada pessoa, gere uma oferta nova com: orca-ide pair --rotate --json`
+      )
+    }
     file.devices[deviceId] = id
     writeEductUsers(dataPath, file)
     process.stdout.write(`${deviceId} ligado a ${id}\n`)
@@ -257,7 +285,15 @@ function main() {
   }
   writeEductUsers(dataPath, file)
   process.stdout.write(`Removido: ${id}\n`)
-  revokeHint(deviceIds)
+  const parentsOf = parentsIn(readDevices(dataPath))
+  const stillIn = deviceIds.filter((deviceId) => eductBindingOf(file, deviceId, parentsOf))
+  for (const deviceId of stillIn) {
+    const { user, boundDeviceId } = eductBindingOf(file, deviceId, parentsOf)
+    process.stdout.write(
+      `Atenção: ${deviceId} continua entrando como ${user.id} pelo aparelho ${boundDeviceId}.\n`
+    )
+  }
+  revokeHint(deviceIds.filter((deviceId) => !stillIn.includes(deviceId)))
 }
 
 main()

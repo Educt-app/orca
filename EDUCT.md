@@ -29,9 +29,9 @@ Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado
 - Se ele sobe sem o arquivo, age como o upstream: todo aparelho pareado age como dono. Criar o arquivo depois liga os usuários na hora.
 - Com o arquivo, aparelho sem usuário é recusado no login e em cada pedido.
 - Herdam o usuário só a chave derivada de um aparelho e o celular repassado por ele, como no upstream. Um aparelho pareado a partir do terminal de outro (`orca-ide pair` rodado lá) precisa de `bind` próprio.
-- O servidor relê o arquivo assim que ele muda (observa a pasta) e, como reserva, no máximo a cada 1 segundo. Quando um aparelho perde o usuário, as conexões abertas dele são fechadas.
-- Depois de subir, o servidor só aplica um arquivo válido. Se o arquivo ficar inválido, sumir ou não puder ser lido, ele mantém a última versão válida e registra o erro no log. Isso cobre editor que grava aos pedaços ou renomeia antes de salvar.
-- Se o servidor sobe com o arquivo inválido, recusa todo mundo até o arquivo ser corrigido. Se sobe com o arquivo ilegível, o cliente recebe "indisponível" e tenta de novo.
+- O servidor relê o arquivo assim que ele muda: observa a pasta e, se não conseguir, confere o arquivo a cada 1 segundo. Quando um aparelho perde o usuário, as conexões abertas dele são fechadas.
+- Depois de subir, o servidor só aplica um arquivo válido. Se o arquivo ficar inválido, sumir ou não puder ser lido, ele mantém a última versão válida e registra o erro no log uma vez. Isso cobre editor que grava aos pedaços ou renomeia antes de salvar.
+- Se o servidor sobe com o arquivo inválido ou ilegível, o pareamento fica indisponível (`device_registry_unavailable`): os clientes tentam de novo, sem se achar revogados. Corrija o arquivo e reinicie o servidor.
 - Para desligar os usuários: apague o arquivo e reinicie o servidor.
 - A mensagem de um aparelho ligado aparece no Orca oficial como "From <nome>", em todos os clientes, inclusive no do próprio autor. O servidor não tem conta de dono para comparar.
 - O papel (`admin`, `member`, `reader`) já fica gravado, mas ainda não limita nada (EDU-1403).
@@ -52,7 +52,19 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/educt/educt-u
 | `unbind <deviceId>`       | Desliga um aparelho                                          |
 | `remove <id>`             | Apaga o usuário e desliga os aparelhos dele                  |
 
-Sem `--user-data`, a pasta é a mesma que o `orca-ide serve` usa: `ORCA_USER_DATA_PATH`, ou o padrão do sistema (Linux: `$XDG_CONFIG_HOME/orca` ou `~/.config/orca`). O comando mostra a pasta antes de tudo e não grava numa pasta sem `orca-devices.json`. Antes de gravar, ele valida o arquivo com o mesmo leitor do servidor.
+Sem `--user-data`, a pasta é a mesma que o `orca-ide serve` usa: `ORCA_USER_DATA_PATH`, ou o padrão do sistema (Linux: `$XDG_CONFIG_HOME/orca` ou `~/.config/orca`). O comando mostra a pasta antes de tudo e só grava:
+
+- numa pasta com `orca-devices.json`;
+- rodando como o usuário dono dessa pasta, sem `sudo`, para o servidor conseguir ler o arquivo;
+- depois de validar o arquivo com o mesmo leitor do servidor.
+
+O `bind` não troca o dono de um aparelho já ligado, e o `unbind` recusa quando o aparelho continuaria entrando pelo vínculo de outro.
+
+Para parear uma pessoa:
+
+1. `orca-ide pair --rotate --json`: gera uma oferta nova e devolve o `deviceId`. Sem `--rotate`, o servidor reaproveita a última oferta não usada.
+2. `bind <deviceId> <id>`.
+3. A pessoa usa o link no Orca dela. Só então gere a oferta da próxima pessoa, porque o `--rotate` invalida a oferta anterior ainda não usada.
 
 ## Ambiente
 

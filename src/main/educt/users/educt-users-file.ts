@@ -8,12 +8,6 @@ export type EductRole = 'admin' | 'member' | 'reader'
 export type EductUser = { id: string; name: string; role: EductRole }
 export type EductUsersFile = { users: EductUser[]; devices: Record<string, string> }
 
-/** No file: users are off and the server keeps upstream's single owner. An unusable file refuses everyone. */
-export type EductUsersState =
-  | { kind: 'off' }
-  | { kind: 'on'; file: EductUsersFile }
-  | { kind: 'invalid'; reason: string }
-
 export const EDUCT_ROLES: readonly EductRole[] = ['admin', 'member', 'reader']
 const USER_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const MAX_NAME_LENGTH = 80

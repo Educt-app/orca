@@ -101,23 +101,22 @@ describe('Educt device registry', () => {
     expect(registry.resolveAuthenticatedPrincipal(principal)).toBeNull()
   })
 
-  it('refuses everyone when the server starts with an invalid file', () => {
+  // Throwing makes pairing report device_registry_unavailable: clients retry, never think they were revoked.
+  it('does not start pairing with an invalid file', () => {
     writeUsers('{ "users": [')
-    const registry = createEductDeviceRegistry(dir)
-    const { desktop } = pairDesktop(registry)
-    expect(registry.validateToken(desktop.token)).toBeNull()
+    expect(() => createEductDeviceRegistry(dir)).toThrow(/is invalid/)
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'answers unavailable, not refused, when the file cannot be read at start',
+    'does not start pairing with a file it cannot read',
     () => {
       writeUsers(users({}))
       chmodSync(eductUsersPath(dir), 0o000)
-      const registry = createEductDeviceRegistry(dir)
-      const { desktop } = pairDesktop(registry)
-      const keyed = registry.forkDeviceKey(desktop.deviceId, KEY, 'Browser')
-      expect(registry.lookupDeviceKey(keyed.deviceId)).toEqual({ kind: 'unavailable' })
-      chmodSync(eductUsersPath(dir), 0o600)
+      try {
+        expect(() => createEductDeviceRegistry(dir)).toThrow(/cannot read/)
+      } finally {
+        chmodSync(eductUsersPath(dir), 0o600)
+      }
     }
   )
 

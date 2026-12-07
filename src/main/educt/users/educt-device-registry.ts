@@ -4,22 +4,16 @@ import type {
   DeviceKeyLookup
 } from '../../runtime/rpc/server/pairing/device-entry'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
-import {
-  eductUserOfDevice,
-  eductUsersPath,
-  type EductUser,
-  type EductUsersState
-} from './educt-users-file'
-import { EductUsersReader } from './educt-users-reader'
-
-type Admission = 'admitted' | 'refused' | 'unavailable'
+import { eductUserOfDevice, eductUsersPath, type EductUser } from './educt-users-file'
+import { EductUsersReader, type EductUsersRuntimeState } from './educt-users-reader'
 
 let activeRegistry: EductDeviceRegistry | null = null
 
 /** The pairing registry, where a paired device signs in only if educt-users.json names its person.
  *  Every sign-in and every request goes through these three checks. When a reload takes a device's
- *  person away, `onRefused` gets its id so its open connections can be closed. Without the file at
- *  start it is upstream's registry unchanged. */
+ *  person away, `onRefused` gets its id so its open connections can be closed. Construction throws
+ *  while the file is unusable, which the caller reports as an unavailable registry, so clients
+ *  retry instead of treating themselves as revoked. Without the file it is upstream's registry. */
 export class EductDeviceRegistry extends DeviceRegistry {
   private readonly users: EductUsersReader
 
@@ -27,7 +21,7 @@ export class EductDeviceRegistry extends DeviceRegistry {
     super(userDataPath)
     this.users = new EductUsersReader(eductUsersPath(userDataPath), (state) => {
       const refused = this.listDevices()
-        .filter((device) => this.admissionIn(state, device) === 'refused')
+        .filter((device) => !this.admittedIn(state, device))
         .map((device) => device.deviceId)
       if (refused.length > 0) {
         onRefused(refused)
@@ -51,39 +45,31 @@ export class EductDeviceRegistry extends DeviceRegistry {
 
   override validateToken(token: string): DeviceEntry | null {
     const device = super.validateToken(token)
-    return device && this.admission(device) === 'admitted' ? device : null
+    return device && this.admitted(device) ? device : null
   }
 
-  // Unavailable while the file could not be read at start, so the client retries; refused, never
-  // unknown, when it names no person: a client erases its key on unknown.
+  // Refused, never unknown: a client erases its key on unknown.
   override lookupDeviceKey(deviceId: string): DeviceKeyLookup {
     const lookup = super.lookupDeviceKey(deviceId)
-    if (lookup.kind !== 'found') {
-      return lookup
-    }
-    const admission = this.admission(lookup.device)
-    return admission === 'admitted' ? lookup : { kind: admission }
+    return lookup.kind === 'found' && !this.admitted(lookup.device) ? { kind: 'refused' } : lookup
   }
 
   override resolveAuthenticatedPrincipal(
     principal: AuthenticatedPrincipalBinding
   ): DeviceEntry | null {
     const device = super.resolveAuthenticatedPrincipal(principal)
-    return device && this.admission(device) === 'admitted' ? device : null
+    return device && this.admitted(device) ? device : null
   }
 
-  private admission(device: DeviceEntry): Admission {
-    return this.admissionIn(this.users.current(), device)
+  private admitted(device: DeviceEntry): boolean {
+    return this.admittedIn(this.users.current(), device)
   }
 
-  private admissionIn(state: EductUsersState, device: DeviceEntry): Admission {
-    if (state.kind === 'off') {
-      return 'admitted'
-    }
-    if (state.kind === 'invalid') {
-      return state.reason === 'unreadable' ? 'unavailable' : 'refused'
-    }
-    return eductUserOfDevice(state.file, device.deviceId, this.parentsOf) ? 'admitted' : 'refused'
+  private admittedIn(state: EductUsersRuntimeState, device: DeviceEntry): boolean {
+    return (
+      state.kind === 'off' ||
+      eductUserOfDevice(state.file, device.deviceId, this.parentsOf) !== null
+    )
   }
 
   // Only what upstream treats as the same pairing: a key fork and a relayed phone. A device minted
@@ -99,8 +85,8 @@ export function createEductDeviceRegistry(
   userDataPath: string,
   onRefused?: (deviceIds: string[]) => void
 ): EductDeviceRegistry {
-  activeRegistry?.closeUsers()
   const registry = new EductDeviceRegistry(userDataPath, onRefused)
+  activeRegistry?.closeUsers()
   activeRegistry = registry
   return registry
 }
