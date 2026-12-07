@@ -4,7 +4,12 @@ import type {
   DeviceKeyLookup
 } from '../../runtime/rpc/server/pairing/device-entry'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
-import { eductUserOfDevice, eductUsersPath, type EductUser } from './educt-users-file'
+import {
+  eductParentsIn,
+  eductUserOfDevice,
+  eductUsersPath,
+  type EductUser
+} from './educt-users-file'
 import { EductUsersReader, type EductUsersRuntimeState } from './educt-users-reader'
 
 let activeRegistry: EductDeviceRegistry | null = null
@@ -20,13 +25,13 @@ export class EductDeviceRegistry extends DeviceRegistry {
   constructor(userDataPath: string, onRefused: (deviceIds: string[]) => void = () => {}) {
     super(userDataPath)
     this.users = new EductUsersReader(eductUsersPath(userDataPath), (state) => {
-      const refused = this.listDevices()
-        .filter((device) => !this.admittedIn(state, device))
-        .map((device) => device.deviceId)
+      const refused = this.refusedIn(state)
+      this.forgetPushOf(refused)
       if (refused.length > 0) {
         onRefused(refused)
       }
     })
+    this.forgetPushOf(this.refusedIn(this.users.current()))
   }
 
   /** Waits for a read of educt-users.json that sees every write made before the call. */
@@ -72,12 +77,25 @@ export class EductDeviceRegistry extends DeviceRegistry {
     )
   }
 
-  // Only what upstream treats as the same pairing: a key fork and a relayed phone. A device minted
-  // from another one's terminal (createdByDeviceId) needs its own binding.
-  private readonly parentsOf = (deviceId: string): readonly (string | undefined)[] => {
-    const device = this.listDevices().find((entry) => entry.deviceId === deviceId)
-    return device ? [device.parentDeviceId, device.forkedFrom] : []
+  private refusedIn(state: EductUsersRuntimeState): string[] {
+    return this.listDevices()
+      .filter((device) => !this.admittedIn(state, device))
+      .map((device) => device.deviceId)
   }
+
+  // Push targets come from the unfiltered device list: a refused phone keeps no registration, or it
+  // would go on receiving agent notifications. It registers again when it signs in once more.
+  private forgetPushOf(deviceIds: readonly string[]): void {
+    for (const deviceId of deviceIds) {
+      const device = this.listDevices().find((entry) => entry.deviceId === deviceId)
+      if (device?.pushRegistration) {
+        this.setPushRegistration(deviceId, null)
+      }
+    }
+  }
+
+  private readonly parentsOf = (deviceId: string): readonly (string | undefined)[] =>
+    eductParentsIn(this.listDevices())(deviceId)
 }
 
 /** Pairing identity can load again in the same process: the registry it replaces stops watching. */

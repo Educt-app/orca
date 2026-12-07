@@ -5,10 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { createEductDeviceRegistry } from './educt-device-registry'
 import { eductTypedByOf } from './educt-typed-by'
-import { eductUsersPath, type EductUsersFile } from './educt-users-file'
+import {
+  eductParentsIn,
+  eductUserOfDevice,
+  eductUsersPath,
+  type EductUsersFile
+} from './educt-users-file'
 
 const KEY = Buffer.alloc(32, 1).toString('base64')
 const ANA = { id: 'ana', name: 'Ana', role: 'member' as const }
+// 2100-01-01: a registration that never expires during the test.
+const FAR_FUTURE = 4_102_444_800_000
 
 let dir: string
 
@@ -149,5 +156,44 @@ describe('Educt device registry', () => {
       own: false,
       computer: 'iMac'
     })
+  })
+
+  it('drops the push registration of a phone that loses its person, also at start', async () => {
+    const registration = { registrationId: 'r1', filter: {}, expiresAt: FAR_FUTURE }
+    const registry = createEductDeviceRegistry(dir)
+    const phone = registry.addDevice('Phone', 'mobile')
+    registry.updateLastSeen(phone.deviceId)
+    registry.setPushRegistration(phone.deviceId, registration)
+    const pushOf = (r: typeof registry) =>
+      r.listDevices().find((device) => device.deviceId === phone.deviceId)?.pushRegistration
+    writeUsers(users({ [phone.deviceId]: 'ana' }))
+    await registry.refreshUsers()
+    expect(pushOf(registry)?.registrationId).toBe('r1')
+
+    writeUsers(users({}))
+    await registry.refreshUsers()
+    expect(pushOf(registry)).toBeUndefined()
+
+    registry.setPushRegistration(phone.deviceId, registration)
+    registry.closeUsers()
+    const restarted = createEductDeviceRegistry(dir)
+    expect(pushOf(restarted)).toBeUndefined()
+  })
+})
+
+describe('Educt device links', () => {
+  const file = { users: [ANA], devices: { desktop: 'ana' } }
+  const devices = [
+    { deviceId: 'desktop', scope: 'runtime' },
+    { deviceId: 'relayed-phone', scope: 'mobile', parentDeviceId: 'desktop' },
+    { deviceId: 'phone-own-pairing', scope: 'runtime', createdByDeviceId: 'relayed-phone' },
+    { deviceId: 'minted-in-terminal', scope: 'runtime', createdByDeviceId: 'desktop' }
+  ]
+
+  it("follows a relayed phone and the pairing it mints, not a device minted from a desktop's terminal", () => {
+    const parentsOf = eductParentsIn(devices)
+    expect(eductUserOfDevice(file, 'relayed-phone', parentsOf)?.id).toBe('ana')
+    expect(eductUserOfDevice(file, 'phone-own-pairing', parentsOf)?.id).toBe('ana')
+    expect(eductUserOfDevice(file, 'minted-in-terminal', parentsOf)).toBeNull()
   })
 })

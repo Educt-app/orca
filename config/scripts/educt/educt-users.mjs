@@ -7,6 +7,7 @@ import process from 'node:process'
 import {
   EDUCT_ROLES,
   eductBindingOf,
+  eductParentsIn,
   eductUserOfDevice,
   eductUsersPath,
   parseEductUsers
@@ -98,14 +99,6 @@ function writeEductUsers(dataPath, file) {
   renameSync(temporary, path)
 }
 
-// A key fork and a relayed phone answer for the device they came from, as on the server.
-function parentsIn(devices) {
-  return (deviceId) => {
-    const row = devices.find((device) => device.deviceId === deviceId)
-    return row ? [row.parentDeviceId, row.forkedFrom] : []
-  }
-}
-
 // The server must be able to read what this writes: run as the user who owns its folder.
 function requireServerFolder(dataPath) {
   const devicesPath = join(dataPath, DEVICES_FILENAME)
@@ -156,7 +149,7 @@ function list(dataPath) {
     return
   }
   const devices = readDevices(dataPath)
-  const parentsOf = parentsIn(devices)
+  const parentsOf = eductParentsIn(devices)
   for (const user of file.users) {
     process.stdout.write(`${user.id}  ${user.name}  (${user.role})\n`)
     for (const device of devices) {
@@ -166,13 +159,11 @@ function list(dataPath) {
     }
   }
   const unbound = devices.filter((device) => !eductUserOfDevice(file, device.deviceId, parentsOf))
-  // A refused device never records a sign-in, so lastSeenAt only tells who got in before users.
+  // A refused device never records a sign-in, so lastSeenAt only tells who got in at some point.
   const seen = unbound.filter((device) => device.lastSeenAt > 0)
   const neverIn = unbound.filter((device) => !(device.lastSeenAt > 0))
   if (seen.length > 0) {
-    process.stdout.write(
-      'Sem usuário, já entraram antes de os usuários serem ligados (recusados):\n'
-    )
+    process.stdout.write('Sem usuário, já entraram alguma vez (recusados agora):\n')
     seen.forEach(printDevice)
   }
   if (neverIn.length > 0) {
@@ -185,7 +176,7 @@ function list(dataPath) {
 
 function unbind(dataPath, file, deviceId) {
   if (file && file.devices[deviceId] === undefined) {
-    const binding = eductBindingOf(file, deviceId, parentsIn(readDevices(dataPath)))
+    const binding = eductBindingOf(file, deviceId, eductParentsIn(readDevices(dataPath)))
     if (binding) {
       const { user, boundDeviceId } = binding
       fail(
@@ -197,7 +188,7 @@ function unbind(dataPath, file, deviceId) {
     fail(`Aparelho sem vínculo: ${deviceId}`)
   }
   delete file.devices[deviceId]
-  const still = eductBindingOf(file, deviceId, parentsIn(readDevices(dataPath)))
+  const still = eductBindingOf(file, deviceId, eductParentsIn(readDevices(dataPath)))
   if (still) {
     fail(
       `Nada foi gravado: sem o vínculo próprio, ${deviceId} continuaria entrando como ${still.user.id} pelo aparelho ${still.boundDeviceId}. Desligue ${still.boundDeviceId} ou apague o pareamento com: orca-ide pair revoke ${deviceId}`
@@ -232,7 +223,7 @@ function main() {
     if (next.users.some((user) => user.id === id)) {
       fail(`Usuário já cadastrado: ${id}`)
     }
-    next.users.push({ id, name, role })
+    next.users.push({ id, name: name.trim(), role })
     writeEductUsers(dataPath, next)
     if (!file) {
       process.stdout.write(
@@ -257,14 +248,18 @@ function main() {
     if (!readDevices(dataPath).some((device) => device.deviceId === deviceId)) {
       fail(`Aparelho não encontrado em ${DEVICES_FILENAME}: ${deviceId}`)
     }
-    const current = file.devices[deviceId]
-    if (current === id) {
+    const current = eductBindingOf(file, deviceId, eductParentsIn(readDevices(dataPath)))
+    if (current?.boundDeviceId === deviceId && current.user.id === id) {
       process.stdout.write(`${deviceId} já estava ligado a ${id}\n`)
       return
     }
-    if (current !== undefined) {
+    if (current && current.user.id !== id) {
+      const how =
+        current.boundDeviceId === deviceId
+          ? 'já está ligado a'
+          : `herda, do aparelho ${current.boundDeviceId}, o usuário`
       fail(
-        `${deviceId} já está ligado a ${current}. Rode unbind antes. Para cada pessoa, gere uma oferta nova com: orca-ide pair --rotate --json`
+        `${deviceId} ${how} ${current.user.id}. Desfaça esse vínculo antes. Para cada pessoa, gere uma oferta nova com: orca-ide pair --rotate --json`
       )
     }
     file.devices[deviceId] = id
@@ -283,17 +278,22 @@ function main() {
   for (const deviceId of deviceIds) {
     delete file.devices[deviceId]
   }
-  writeEductUsers(dataPath, file)
-  process.stdout.write(`Removido: ${id}\n`)
-  const parentsOf = parentsIn(readDevices(dataPath))
-  const stillIn = deviceIds.filter((deviceId) => eductBindingOf(file, deviceId, parentsOf))
-  for (const deviceId of stillIn) {
-    const { user, boundDeviceId } = eductBindingOf(file, deviceId, parentsOf)
-    process.stdout.write(
-      `Atenção: ${deviceId} continua entrando como ${user.id} pelo aparelho ${boundDeviceId}.\n`
+  const parentsOf = eductParentsIn(readDevices(dataPath))
+  const stillIn = deviceIds
+    .map((deviceId) => ({ deviceId, binding: eductBindingOf(file, deviceId, parentsOf) }))
+    .filter(({ binding }) => binding)
+  if (stillIn.length > 0) {
+    const lines = stillIn.map(
+      ({ deviceId, binding }) =>
+        `  ${deviceId} continuaria entrando como ${binding.user.id} pelo aparelho ${binding.boundDeviceId}`
+    )
+    fail(
+      `Nada foi gravado:\n${lines.join('\n')}\nDesfaça esses vínculos antes ou apague os pareamentos com orca-ide pair revoke.`
     )
   }
-  revokeHint(deviceIds.filter((deviceId) => !stillIn.includes(deviceId)))
+  writeEductUsers(dataPath, file)
+  process.stdout.write(`Removido: ${id}\n`)
+  revokeHint(deviceIds)
 }
 
 main()

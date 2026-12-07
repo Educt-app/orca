@@ -73,6 +73,36 @@ export function parseEductUsers(raw: string): EductUsersFile | string {
   return { users, devices }
 }
 
+/** The fields of an orca-devices.json row that link it to the device it came from. */
+export type EductDeviceLinks = {
+  deviceId: string
+  scope?: string
+  parentDeviceId?: string
+  forkedFrom?: string
+  createdByDeviceId?: string
+}
+
+/** Links that keep a device the same pairing, as upstream's revoke cascade and typist read them: a key
+ *  fork, a phone a desktop relays, and the server pairing a relayed phone mints for itself. A device
+ *  minted from a desktop's terminal (`createdByDeviceId` of a non-relayed row) needs its own binding. */
+export function eductParentsIn(
+  devices: readonly EductDeviceLinks[]
+): (deviceId: string) => readonly (string | undefined)[] {
+  return (deviceId) => {
+    const device = devices.find((entry) => entry.deviceId === deviceId)
+    if (!device) {
+      return []
+    }
+    const creator = devices.find((entry) => entry.deviceId === device.createdByDeviceId)
+    const mintedByRelayedPhone = creator?.scope === 'mobile' && creator.parentDeviceId !== undefined
+    return [
+      device.parentDeviceId,
+      device.forkedFrom,
+      mintedByRelayedPhone ? device.createdByDeviceId : undefined
+    ]
+  }
+}
+
 /** The person a device answers for and the device that holds the binding: its own, or the nearest
  *  one it came from (`parentsOf` decides which links count). */
 export function eductBindingOf(
