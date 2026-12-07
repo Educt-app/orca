@@ -204,6 +204,7 @@
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 4 src/main/devin/hook-config-json.ts
 3 src/main/dsh/hook-service.ts
+2 src/main/educt/users/educt-users-reader.ts # once at server start: stat and read educt-users.json before any device signs in; later reloads use fs/promises
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 7 src/main/emulator/android/scrcpy-server-download.ts
 1 src/main/emulator/emulator-probe.ts
