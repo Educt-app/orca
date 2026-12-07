@@ -19,16 +19,20 @@ Todo código novo fica em `src/main/educt/`, e os comandos de administração em
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------- |
 | `src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts` | Cria o registro de aparelhos da Educt (`createEductDeviceRegistry`) no lugar do `DeviceRegistry` | EDU-1401 |
 | `src/main/runtime/rpc/callers/rpc-caller-typed-by.ts`       | A mensagem de um aparelho ligado leva o nome do usuário (`eductTypedByOf`)                       | EDU-1401 |
+| `config/main-sync-fs-baseline.txt`                          | Exceção para a leitura única de `educt-users.json` na partida do servidor                        | EDU-1401 |
 
 ## Usuários
 
 Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado do `orca-devices.json`. Cada aparelho pareado é ligado a um usuário.
 
-- Sem o arquivo, o servidor age como o upstream: todo aparelho pareado age como dono.
+- O servidor lê o arquivo uma vez ao subir, antes de qualquer aparelho entrar.
+- Se ele sobe sem o arquivo, age como o upstream: todo aparelho pareado age como dono. Criar o arquivo depois liga os usuários na hora.
 - Com o arquivo, aparelho sem usuário é recusado no login e em cada pedido.
 - Herdam o usuário só a chave derivada de um aparelho e o celular repassado por ele, como no upstream. Um aparelho pareado a partir do terminal de outro (`orca-ide pair` rodado lá) precisa de `bind` próprio.
-- Arquivo inválido recusa todo mundo, até ser corrigido. Enquanto o arquivo não pode ser lido (logo depois de o servidor subir, ou erro de disco), o cliente recebe "indisponível" e tenta de novo.
 - O servidor relê o arquivo assim que ele muda (observa a pasta) e, como reserva, no máximo a cada 1 segundo. Quando um aparelho perde o usuário, as conexões abertas dele são fechadas.
+- Depois de subir, o servidor só aplica um arquivo válido. Se o arquivo ficar inválido, sumir ou não puder ser lido, ele mantém a última versão válida e registra o erro no log. Isso cobre editor que grava aos pedaços ou renomeia antes de salvar.
+- Se o servidor sobe com o arquivo inválido, recusa todo mundo até o arquivo ser corrigido. Se sobe com o arquivo ilegível, o cliente recebe "indisponível" e tenta de novo.
+- Para desligar os usuários: apague o arquivo e reinicie o servidor.
 - A mensagem de um aparelho ligado aparece no Orca oficial como "From <nome>", em todos os clientes, inclusive no do próprio autor. O servidor não tem conta de dono para comparar.
 - O papel (`admin`, `member`, `reader`) já fica gravado, mas ainda não limita nada (EDU-1403).
 - O compartilhamento em time do upstream (`src/main/bots/team-share/`) não passa por essa checagem. Ele só liga com o servidor logado numa conta do Orca Cloud que tenha a flag `bots.teamSharing`. Não logue o servidor numa conta assim.

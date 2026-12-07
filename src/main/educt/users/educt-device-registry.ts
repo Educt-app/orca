@@ -18,8 +18,8 @@ let activeRegistry: EductDeviceRegistry | null = null
 
 /** The pairing registry, where a paired device signs in only if educt-users.json names its person.
  *  Every sign-in and every request goes through these three checks. When a reload takes a device's
- *  person away, `onRefused` gets its id so its open connections can be closed. Without the file it
- *  is upstream's registry unchanged. */
+ *  person away, `onRefused` gets its id so its open connections can be closed. Without the file at
+ *  start it is upstream's registry unchanged. */
 export class EductDeviceRegistry extends DeviceRegistry {
   private readonly users: EductUsersReader
 
@@ -33,7 +33,6 @@ export class EductDeviceRegistry extends DeviceRegistry {
         onRefused(refused)
       }
     })
-    void this.users.refresh()
   }
 
   /** Waits for a read of educt-users.json that sees every write made before the call. */
@@ -41,9 +40,13 @@ export class EductDeviceRegistry extends DeviceRegistry {
     return this.users.refresh()
   }
 
+  closeUsers(): void {
+    this.users.close()
+  }
+
   userOf(deviceId: string): EductUser | null {
     const state = this.users.current()
-    return state?.kind === 'on' ? eductUserOfDevice(state.file, deviceId, this.parentsOf) : null
+    return state.kind === 'on' ? eductUserOfDevice(state.file, deviceId, this.parentsOf) : null
   }
 
   override validateToken(token: string): DeviceEntry | null {
@@ -51,8 +54,8 @@ export class EductDeviceRegistry extends DeviceRegistry {
     return device && this.admission(device) === 'admitted' ? device : null
   }
 
-  // Unavailable while the file cannot be read, so the client retries; refused, never unknown,
-  // when it names no person: a client erases its key on unknown.
+  // Unavailable while the file could not be read at start, so the client retries; refused, never
+  // unknown, when it names no person: a client erases its key on unknown.
   override lookupDeviceKey(deviceId: string): DeviceKeyLookup {
     const lookup = super.lookupDeviceKey(deviceId)
     if (lookup.kind !== 'found') {
@@ -73,18 +76,14 @@ export class EductDeviceRegistry extends DeviceRegistry {
     return this.admissionIn(this.users.current(), device)
   }
 
-  // Before the first read lands, and while the file cannot be read, nobody is admitted.
-  private admissionIn(state: EductUsersState | null, device: DeviceEntry): Admission {
-    if (!state || (state.kind === 'invalid' && state.reason === 'unreadable')) {
-      return 'unavailable'
-    }
+  private admissionIn(state: EductUsersState, device: DeviceEntry): Admission {
     if (state.kind === 'off') {
       return 'admitted'
     }
-    return state.kind === 'on' &&
-      eductUserOfDevice(state.file, device.deviceId, this.parentsOf) !== null
-      ? 'admitted'
-      : 'refused'
+    if (state.kind === 'invalid') {
+      return state.reason === 'unreadable' ? 'unavailable' : 'refused'
+    }
+    return eductUserOfDevice(state.file, device.deviceId, this.parentsOf) ? 'admitted' : 'refused'
   }
 
   // Only what upstream treats as the same pairing: a key fork and a relayed phone. A device minted
@@ -95,10 +94,12 @@ export class EductDeviceRegistry extends DeviceRegistry {
   }
 }
 
+/** Pairing identity can load again in the same process: the registry it replaces stops watching. */
 export function createEductDeviceRegistry(
   userDataPath: string,
   onRefused?: (deviceIds: string[]) => void
 ): EductDeviceRegistry {
+  activeRegistry?.closeUsers()
   const registry = new EductDeviceRegistry(userDataPath, onRefused)
   activeRegistry = registry
   return registry

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import {
   EDUCT_ROLES,
+  eductBindingOf,
   eductUserOfDevice,
   eductUsersPath,
   parseEductUsers
@@ -64,8 +65,12 @@ function readDevices(dataPath) {
   if (!existsSync(path)) {
     return []
   }
-  const rows = JSON.parse(readFileSync(path, 'utf8'))
-  return Array.isArray(rows) ? rows : []
+  try {
+    const rows = JSON.parse(readFileSync(path, 'utf8'))
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return fail(`${path} está ilegível ou corrompido. Confira o arquivo antes de continuar.`)
+  }
 }
 
 function readUsers(dataPath) {
@@ -153,21 +158,26 @@ function list(dataPath) {
     }
   }
   const unbound = devices.filter((device) => !eductUserOfDevice(file, device.deviceId, parentsOf))
-  if (unbound.length > 0) {
+  // A row never signed in with is an offer printed by `orca-ide pair`, not a device in use.
+  const used = unbound.filter((device) => device.lastSeenAt > 0)
+  const offers = unbound.filter((device) => !(device.lastSeenAt > 0))
+  if (used.length > 0) {
     process.stdout.write('Aparelhos sem usuário (recusados):\n')
-    unbound.forEach(printDevice)
+    used.forEach(printDevice)
+  }
+  if (offers.length > 0) {
+    process.stdout.write('Ofertas de pareamento ainda não usadas, sem usuário:\n')
+    offers.forEach(printDevice)
   }
 }
 
 function unbind(dataPath, file, deviceId) {
   if (file && file.devices[deviceId] === undefined) {
-    const devices = readDevices(dataPath)
-    const user = eductUserOfDevice(file, deviceId, parentsIn(devices))
-    if (user) {
-      const row = devices.find((device) => device.deviceId === deviceId)
-      const source = row?.parentDeviceId ?? row?.forkedFrom
+    const binding = eductBindingOf(file, deviceId, parentsIn(readDevices(dataPath)))
+    if (binding) {
+      const { user, boundDeviceId } = binding
       fail(
-        `${deviceId} herda o usuário ${user.id} do aparelho ${source}. Desligue ${source} ou apague o pareamento com: orca-ide pair revoke ${deviceId}`
+        `${deviceId} herda o usuário ${user.id} do aparelho ${boundDeviceId}. Desligue ${boundDeviceId} ou apague o pareamento com: orca-ide pair revoke ${deviceId}`
       )
     }
   }

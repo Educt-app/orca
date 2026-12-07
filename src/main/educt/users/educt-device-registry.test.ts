@@ -1,4 +1,4 @@
-import { mkdtempSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,7 @@ let dir: string
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'educt-users-'))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -32,48 +33,43 @@ function users(devices: Record<string, string>): EductUsersFile {
   return { users: [ANA], devices }
 }
 
-async function registryWithDesktop() {
-  const registry = createEductDeviceRegistry(dir)
-  await registry.refreshUsers()
+function pairDesktop(registry: ReturnType<typeof createEductDeviceRegistry>) {
   const desktop = registry.addDevice('Desktop', 'runtime')
   registry.updateLastSeen(desktop.deviceId)
-  return { registry, desktop }
+  const principal = {
+    deviceId: desktop.deviceId,
+    credentialRevision: 0,
+    deviceToken: desktop.token
+  }
+  return { desktop, principal }
 }
 
 describe('Educt device registry', () => {
-  it('acts as upstream when educt-users.json does not exist', async () => {
-    const { registry, desktop } = await registryWithDesktop()
+  it('acts as upstream when the server starts without educt-users.json', () => {
+    const registry = createEductDeviceRegistry(dir)
+    const { desktop } = pairDesktop(registry)
     expect(registry.validateToken(desktop.token)?.deviceId).toBe(desktop.deviceId)
     expect(eductTypedByOf(desktop.deviceId, null)).toBeNull()
   })
 
-  it('refuses an unbound device on token, key and per-request checks', async () => {
-    const { registry, desktop } = await registryWithDesktop()
+  it('turns users on when the file appears, refusing an unbound device on every check', async () => {
+    const registry = createEductDeviceRegistry(dir)
+    const { desktop, principal } = pairDesktop(registry)
     const keyed = registry.forkDeviceKey(desktop.deviceId, KEY, 'Browser')
     writeUsers(users({}))
     await registry.refreshUsers()
 
     expect(registry.validateToken(desktop.token)).toBeNull()
     expect(registry.lookupDeviceKey(keyed.deviceId)).toEqual({ kind: 'refused' })
-    expect(
-      registry.resolveAuthenticatedPrincipal({
-        deviceId: desktop.deviceId,
-        credentialRevision: 0,
-        deviceToken: desktop.token
-      })
-    ).toBeNull()
+    expect(registry.resolveAuthenticatedPrincipal(principal)).toBeNull()
   })
 
   it('admits a bound device and its key fork, and refuses them once unbound', async () => {
-    const { registry, desktop } = await registryWithDesktop()
+    const registry = createEductDeviceRegistry(dir)
+    const { desktop, principal } = pairDesktop(registry)
     const keyed = registry.forkDeviceKey(desktop.deviceId, KEY, 'Browser')
     writeUsers(users({ [desktop.deviceId]: 'ana' }))
     await registry.refreshUsers()
-    const principal = {
-      deviceId: desktop.deviceId,
-      credentialRevision: 0,
-      deviceToken: desktop.token
-    }
 
     expect(registry.validateToken(desktop.token)?.deviceId).toBe(desktop.deviceId)
     expect(registry.lookupDeviceKey(keyed.deviceId).kind).toBe('found')
@@ -86,32 +82,49 @@ describe('Educt device registry', () => {
     expect(registry.lookupDeviceKey(keyed.deviceId)).toEqual({ kind: 'refused' })
   })
 
-  it('refuses everyone while educt-users.json is unusable', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { registry, desktop } = await registryWithDesktop()
+  it('keeps the last valid file through an invalid edit and a missing file', async () => {
+    const registry = createEductDeviceRegistry(dir)
+    const { desktop, principal } = pairDesktop(registry)
+    writeUsers(users({ [desktop.deviceId]: 'ana' }))
+    await registry.refreshUsers()
+
     writeUsers('{ "users": [')
     await registry.refreshUsers()
-    expect(registry.validateToken(desktop.token)).toBeNull()
+    expect(registry.resolveAuthenticatedPrincipal(principal)?.deviceId).toBe(desktop.deviceId)
 
-    writeUsers({ users: [ANA], devices: { [desktop.deviceId]: 'nobody' } })
+    rmSync(eductUsersPath(dir))
     await registry.refreshUsers()
+    expect(registry.resolveAuthenticatedPrincipal(principal)?.deviceId).toBe(desktop.deviceId)
+
+    writeUsers(users({}))
+    await registry.refreshUsers()
+    expect(registry.resolveAuthenticatedPrincipal(principal)).toBeNull()
+  })
+
+  it('refuses everyone when the server starts with an invalid file', () => {
+    writeUsers('{ "users": [')
+    const registry = createEductDeviceRegistry(dir)
+    const { desktop } = pairDesktop(registry)
     expect(registry.validateToken(desktop.token)).toBeNull()
   })
 
-  it('answers unavailable, not refused, until the first read of educt-users.json lands', () => {
-    const registry = createEductDeviceRegistry(dir)
-    const desktop = registry.addDevice('Desktop', 'runtime')
-    registry.updateLastSeen(desktop.deviceId)
-    const keyed = registry.forkDeviceKey(desktop.deviceId, KEY, 'Browser')
-    expect(registry.validateToken(desktop.token)).toBeNull()
-    expect(registry.lookupDeviceKey(keyed.deviceId)).toEqual({ kind: 'unavailable' })
-  })
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'answers unavailable, not refused, when the file cannot be read at start',
+    () => {
+      writeUsers(users({}))
+      chmodSync(eductUsersPath(dir), 0o000)
+      const registry = createEductDeviceRegistry(dir)
+      const { desktop } = pairDesktop(registry)
+      const keyed = registry.forkDeviceKey(desktop.deviceId, KEY, 'Browser')
+      expect(registry.lookupDeviceKey(keyed.deviceId)).toEqual({ kind: 'unavailable' })
+      chmodSync(eductUsersPath(dir), 0o600)
+    }
+  )
 
   it('reports devices that lose their person so their connections can close', async () => {
     const refused: string[][] = []
     const registry = createEductDeviceRegistry(dir, (deviceIds) => refused.push(deviceIds))
-    await registry.refreshUsers()
-    const desktop = registry.addDevice('Desktop', 'runtime')
+    const { desktop } = pairDesktop(registry)
     writeUsers(users({ [desktop.deviceId]: 'ana' }))
     await registry.refreshUsers()
     expect(refused).toEqual([])
@@ -122,7 +135,8 @@ describe('Educt device registry', () => {
   })
 
   it('stamps messages from a bound device with the person from the file', async () => {
-    const { registry, desktop } = await registryWithDesktop()
+    const registry = createEductDeviceRegistry(dir)
+    const { desktop } = pairDesktop(registry)
     writeUsers(users({ [desktop.deviceId]: 'ana' }))
     await registry.refreshUsers()
 

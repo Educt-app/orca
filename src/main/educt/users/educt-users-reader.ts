@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from 'node:fs'
+import { readFileSync, statSync, watch, type FSWatcher, type Stats } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { parseEductUsers, type EductUsersState } from './educt-users-file'
@@ -9,25 +9,35 @@ function isMissingFile(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
-/** educt-users.json in memory, so a request never waits on the disk. It reloads when its folder
- *  reports a change to the file and, as a fallback, at most once a second when a check asks. Null
- *  until the first read lands. */
+// ctime too: a chmod or chown that fixes an unreadable file must trigger a new read.
+function stampOf(info: Stats): string {
+  return `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
+}
+
+/** educt-users.json in memory. Read once when the server starts, so no device signs in before it is
+ *  known; after that it reloads in the background when the folder reports a change and, as a
+ *  fallback, at most once a second when a check asks. A later reload only ever applies a valid file:
+ *  an invalid edit, a missing file or a failed read keeps the last valid one. Users go off only by
+ *  starting without the file. */
 export class EductUsersReader {
   private readonly path: string
   private readonly onChange: (state: EductUsersState) => void
-  private state: EductUsersState | null = null
+  private state: EductUsersState
   private stamp: string | null = null
-  private checkedAt = Number.NEGATIVE_INFINITY
+  private checkedAt: number
   private pending: Promise<void> | null = null
   private watcher: FSWatcher | null = null
 
   constructor(path: string, onChange: (state: EductUsersState) => void) {
     this.path = path
     this.onChange = onChange
+    this.state = this.readAtStartup()
+    this.checkedAt = performance.now()
+    this.watchFolder()
   }
 
-  current(): EductUsersState | null {
-    if (performance.now() - this.checkedAt >= CHECK_INTERVAL_MS) {
+  current(): EductUsersState {
+    if (!this.pending && performance.now() - this.checkedAt >= CHECK_INTERVAL_MS) {
       void this.refresh()
     }
     return this.state
@@ -35,21 +45,46 @@ export class EductUsersReader {
 
   /** Starts a read that begins after any read in flight, so it sees every write made before the call. */
   refresh(): Promise<void> {
-    this.watchFolder()
+    this.checkedAt = performance.now()
     const run = (this.pending ?? Promise.resolve()).then(() => this.reload())
-    const tracked = run.finally(() => {
-      if (this.pending === tracked) {
-        this.pending = null
-      }
-    })
+    const tracked = run
+      .catch((error: unknown) => {
+        console.error(`[educt] failed to reload ${this.path}:`, error)
+      })
+      .finally(() => {
+        if (this.pending === tracked) {
+          this.pending = null
+        }
+      })
     this.pending = tracked
     return tracked
   }
 
-  private watchFolder(): void {
-    if (this.watcher) {
-      return
+  close(): void {
+    this.watcher?.close()
+    this.watcher = null
+  }
+
+  private readAtStartup(): EductUsersState {
+    try {
+      const info = statSync(this.path)
+      const parsed = parseEductUsers(readFileSync(this.path, 'utf8'))
+      this.stamp = stampOf(info)
+      if (typeof parsed === 'string') {
+        console.error(`[educt] ${this.path} is invalid (${parsed}); every paired device is refused`)
+        return { kind: 'invalid', reason: parsed }
+      }
+      return { kind: 'on', file: parsed }
+    } catch (error) {
+      if (isMissingFile(error)) {
+        return { kind: 'off' }
+      }
+      console.error(`[educt] cannot read ${this.path}; every paired device is refused:`, error)
+      return { kind: 'invalid', reason: 'unreadable' }
     }
+  }
+
+  private watchFolder(): void {
     const name = basename(this.path)
     try {
       this.watcher = watch(dirname(this.path), (_event, file) => {
@@ -57,10 +92,7 @@ export class EductUsersReader {
           void this.refresh()
         }
       })
-      this.watcher.on('error', () => {
-        this.watcher?.close()
-        this.watcher = null
-      })
+      this.watcher.on('error', () => this.close())
       this.watcher.unref()
     } catch {
       // The once-a-second check still runs without a watcher.
@@ -69,45 +101,47 @@ export class EductUsersReader {
   }
 
   private async reload(): Promise<void> {
-    this.checkedAt = performance.now()
-    let stamp: string
-    let next: EductUsersState
+    let info: Stats
     try {
-      const info = await stat(this.path)
-      stamp = `${info.ino}:${info.size}:${info.mtimeMs}`
+      info = await stat(this.path)
     } catch (error) {
-      this.publish(
-        null,
-        isMissingFile(error) ? { kind: 'off' } : { kind: 'invalid', reason: 'unreadable' }
-      )
+      if (this.stamp !== null && this.state.kind !== 'off') {
+        console.error(
+          `[educt] ${this.path} is ${isMissingFile(error) ? 'missing' : 'unreadable'}; keeping the last valid version until it is back or the server restarts`
+        )
+      }
+      this.stamp = null
       return
     }
-    if (stamp === this.stamp && this.state) {
+    const stamp = stampOf(info)
+    if (stamp === this.stamp) {
       return
     }
+    let parsed: ReturnType<typeof parseEductUsers>
     try {
-      const parsed = parseEductUsers(await readFile(this.path, 'utf8'))
-      next =
-        typeof parsed === 'string'
-          ? { kind: 'invalid', reason: parsed }
-          : { kind: 'on', file: parsed }
-    } catch {
-      next = { kind: 'invalid', reason: 'unreadable' }
+      parsed = parseEductUsers(await readFile(this.path, 'utf8'))
+    } catch (error) {
+      // No stamp kept: the next check reads it again.
+      console.error(`[educt] cannot read ${this.path}; keeping the last valid version:`, error)
+      return
     }
-    if (next.kind === 'invalid') {
-      console.error(
-        `[educt] ${this.path} is unusable (${next.reason}); every paired device is refused`
-      )
+    this.stamp = stamp
+    if (typeof parsed === 'string') {
+      console.error(`[educt] ${this.path} is invalid (${parsed}); keeping the last valid version`)
+      return
     }
-    this.publish(stamp, next)
+    this.apply({ kind: 'on', file: parsed })
   }
 
-  private publish(stamp: string | null, next: EductUsersState): void {
-    const changed = JSON.stringify(next) !== JSON.stringify(this.state)
-    this.stamp = stamp
+  private apply(next: EductUsersState): void {
+    if (JSON.stringify(next) === JSON.stringify(this.state)) {
+      return
+    }
     this.state = next
-    if (changed) {
+    try {
       this.onChange(next)
+    } catch (error) {
+      console.error('[educt] failed to apply a change to the users:', error)
     }
   }
 }

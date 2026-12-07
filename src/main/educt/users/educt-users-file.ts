@@ -79,12 +79,13 @@ export function parseEductUsers(raw: string): EductUsersFile | string {
   return { users, devices }
 }
 
-/** A device bound directly wins; otherwise the device it was forked, relayed or created from decides. */
-export function eductUserOfDevice(
+/** The person a device answers for and the device that holds the binding: its own, or the nearest
+ *  one it came from (`parentsOf` decides which links count). */
+export function eductBindingOf(
   file: EductUsersFile,
   deviceId: string,
   parentsOf: (deviceId: string) => readonly (string | undefined)[]
-): EductUser | null {
+): { user: EductUser; boundDeviceId: string } | null {
   const seen = new Set<string>()
   const queue = [deviceId]
   for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
@@ -94,7 +95,8 @@ export function eductUserOfDevice(
     seen.add(id)
     const userId = file.devices[id]
     if (userId !== undefined) {
-      return file.users.find((user) => user.id === userId) ?? null
+      const user = file.users.find((candidate) => candidate.id === userId)
+      return user ? { user, boundDeviceId: id } : null
     }
     for (const parent of parentsOf(id)) {
       if (parent !== undefined) {
@@ -103,4 +105,12 @@ export function eductUserOfDevice(
     }
   }
   return null
+}
+
+export function eductUserOfDevice(
+  file: EductUsersFile,
+  deviceId: string,
+  parentsOf: (deviceId: string) => readonly (string | undefined)[]
+): EductUser | null {
+  return eductBindingOf(file, deviceId, parentsOf)?.user ?? null
 }
