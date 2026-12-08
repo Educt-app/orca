@@ -10,7 +10,7 @@ import {
   type RpcStreamingMethod
 } from './core'
 import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
-import { successResponse } from './responses/rpc-response'
+import { errorResponse, successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
@@ -24,6 +24,7 @@ import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { eductAdmit } from '../../educt/roles/educt-admission-gate'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -185,17 +186,22 @@ export class RpcDispatcher {
     isTransportSupported: (method: RpcMethod | RpcStreamingMethod) => method is M
   ) {
     const loadPending = this.lazyLoader.ensureMethodLoaded(request.method)
+    // Educt fork: the role, turn and audit checks run on what upstream admitted.
     const runAdmit = () =>
-      admitRpcRequest(
-        {
-          runtime: this.runtime,
-          registry: this.lazyLoader.registry,
-          meta,
-          pinnedCallerScope: this.pinnedCallerScope
-        },
-        request,
+      eductAdmit(
+        admitRpcRequest(
+          {
+            runtime: this.runtime,
+            registry: this.lazyLoader.registry,
+            meta,
+            pinnedCallerScope: this.pinnedCallerScope
+          },
+          request,
+          options,
+          isTransportSupported
+        ),
         options,
-        isTransportSupported
+        (message) => errorResponse(request.id, meta, 'forbidden', message)
       )
     return loadPending ? loadPending.then(runAdmit) : runAdmit()
   }

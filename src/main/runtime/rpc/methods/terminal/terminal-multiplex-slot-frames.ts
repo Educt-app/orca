@@ -9,6 +9,7 @@ import {
 } from './stream-schemas'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import { handleMultiplexInputFrame } from './terminal-multiplex-input-frame'
+import { eductDropsTerminalFrame } from '../../../../educt/roles/educt-roles'
 import {
   getOutputAfterSnapshotSeq,
   normalizeMultiplexSnapshotScrollbackRows
@@ -61,6 +62,13 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     )
   state.handleSlotFrame = (stream: TerminalMultiplexStream, frame: TerminalStreamFrame): void => {
     if (!isMultiplexStreamAttached(state, stream)) {
+      return
+    }
+    // Educt fork: a reader's view sets no size; its keys are dropped in sequence, as locked input is.
+    if (
+      frame.opcode !== TerminalStreamOpcode.Input &&
+      eductDropsTerminalFrame(frame.opcode, state.pairedDeviceId)
+    ) {
       return
     }
     if (frame.opcode === TerminalStreamOpcode.Unsubscribe) {

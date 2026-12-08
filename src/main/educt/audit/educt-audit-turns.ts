@@ -67,7 +67,7 @@ function remember(key: string): void {
 
 /** A turn's rows without tool output, as every turn end reads them, with the sends that opened
  *  it or joined it. */
-async function readTurn(reads: Reads, turnId: string): Promise<EductTurnJournal> {
+export async function eductReadTurn(reads: Reads, turnId: string): Promise<EductTurnJournal> {
   const { snapshot } = await reads.operationWindow({
     turnIds: [turnId],
     anchorsOnly: true,
@@ -130,7 +130,7 @@ async function auditTurn(sessionId: string, turnId: string): Promise<void> {
     return
   }
   const reads = await host.journalReads(sessionId)
-  const journal = await readTurn(reads, turnId)
+  const journal = await eductReadTurn(reads, turnId)
   const turn = journal.items.findLast(
     ({ body }) => body.kind === 'turn' && body.turnId === turnId && body.state !== 'running'
   )

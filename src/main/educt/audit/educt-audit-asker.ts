@@ -14,12 +14,12 @@ import {
   agentJournalTurnOpener,
   type AgentJournalTurnOpenerRows
 } from '../../../shared/agent-session/journal/agent-session-journal-turn-opener'
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
 import {
   botGroupLatestOperation,
   botGroupSendOperation,
   botGroupTurnOperation
 } from '../../../shared/bots/bot-group-journal'
+import { eductRoomPosts, eductRoomRequester } from '../rooms/educt-room-store'
 import { eductUserOfPairedDevice } from '../users/educt-device-registry'
 
 export type EductTurnJournal = AgentJournalTurnOpenerRows &
@@ -33,24 +33,14 @@ export type EductAsker = {
   fromSession?: string
 }
 
-/** The rooms' posts, as the running server stores them. */
-export type EductRoomPosts = {
-  operationMessage: (operationId: string) => BotGroupMessage | null
-  message: (id: string) => BotGroupMessage | null
-}
-
 const STAMP = 'educt:'
-
-let roomPosts: EductRoomPosts | null = null
-
-export function setEductRoomPosts(next: EductRoomPosts | null): void {
-  roomPosts = next
-}
 
 const nobody = (origin: string): EductAsker => ({ user: null, deviceId: null, origin })
 
 /** The user id the server stamped on a message typed on a paired device; null for any other. */
-function stampedUser(item: AgentJournalRenderItem | null | undefined): string | null {
+export function eductStampedUser(
+  item: Pick<AgentJournalRenderItem, 'body'> | null | undefined
+): string | null {
   const typedBy = item?.body.kind === 'message' ? item.body.typedBy : undefined
   return typedBy?.by === 'device' && typedBy.accountId?.startsWith(STAMP)
     ? typedBy.accountId.slice(STAMP.length)
@@ -67,7 +57,7 @@ function othersJoined(
   userId: string
 ): boolean {
   const other = (row: AgentJournalRenderItem | undefined) => {
-    const stamped = stampedUser(row)
+    const stamped = eductStampedUser(row)
     return stamped !== null && stamped !== userId
   }
   const joined = journal.submissions
@@ -110,6 +100,7 @@ function roomAsker(
   turnItemId: string,
   sessionId: string
 ): EductAsker | null {
+  const roomPosts = eductRoomPosts()
   const operationId = roomPosts ? botGroupLatestOperation(journal, turnItemId) : null
   const line = operationId ? (roomPosts?.operationMessage(operationId) ?? null) : null
   const served = line?.turns.some(
@@ -118,9 +109,10 @@ function roomAsker(
   if (!line || !served) {
     return null
   }
+  const person = eductRoomRequester(line)
   const post = (line.rootRequestId ? roomPosts?.message(line.rootRequestId) : null) ?? line
-  const person = post.author.kind === 'owner' ? post.author.person : undefined
-  return { user: person ?? null, deviceId: null, origin: 'room' }
+  const name = post.author.kind === 'owner' ? post.author.person?.name : undefined
+  return { user: person && name ? { id: person, name } : null, deviceId: null, origin: 'room' }
 }
 
 /** The chat another agent's mail came from, when all of it came from one chat on this server (a
@@ -162,7 +154,7 @@ export function eductAskerOf(
   // A turn the agent opened on its own names its own row: no message.
   const body = row?.body.kind === 'message' ? row.body : undefined
   if (body?.typedBy?.by === 'device') {
-    const stamped = stampedUser(row)
+    const stamped = eductStampedUser(row)
     if (stamped === null) {
       // "Send all" joins queued messages that may be several people's and keeps only the first
       // one's device; a message from before the users were on has no stamp either.

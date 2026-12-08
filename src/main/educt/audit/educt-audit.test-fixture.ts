@@ -3,7 +3,7 @@ import SyncDatabase from '../../sqlite/sync-database'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { setEductAuditBots, setEductAuditTarget } from './educt-audit'
 import { eductAuditPath } from './educt-audit-store'
-import { setEductRoomPosts } from './educt-audit-asker'
+import { setEductRoomPosts } from '../rooms/educt-room-store'
 
 export function eductAuditRows(dir: string): Record<string, unknown>[] {
   const db = new SyncDatabase(eductAuditPath(dir))

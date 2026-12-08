@@ -111,6 +111,11 @@ export function createEductDeviceRegistry(
   return registry
 }
 
+/** Whether educt-users.json is on for the running server. */
+export function eductUsersOnNow(): boolean {
+  return activeRegistry?.usersOn() ?? false
+}
+
 /** The person behind a paired device on the running server, or null when users are off. */
 export function eductUserOfPairedDevice(deviceId: string): EductUser | null {
   return activeRegistry?.userOf(deviceId) ?? null

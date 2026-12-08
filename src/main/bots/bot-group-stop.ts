@@ -4,6 +4,8 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { getActiveRpcCaller } from '../runtime/rpc/callers/active-call'
+import { eductRecheckRoomStop } from '../educt/roles/educt-room-stop'
 
 /** The cutoff and the cancels are one room operation, so a send at the new revision cannot start
  *  a turn that a late cancel then stops. */
@@ -13,7 +15,10 @@ export function stopBotGroup(
   botId?: string,
   threadId?: string
 ) {
+  const caller = getActiveRpcCaller()
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
+    // Educt fork: a member's stop is checked again here, where no post lands before the cut.
+    await eductRecheckRoomStop(caller, { groupId, botId, threadId })
     const group = groups.store.get(groupId)
     const previous = botGroupRoom(group, threadId)
     const sequence = groups.store.roomMessages(groupId, threadId, 1)[0]?.sequence ?? 0

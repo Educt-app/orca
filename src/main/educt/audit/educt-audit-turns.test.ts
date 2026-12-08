@@ -15,7 +15,7 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { eductServerWithAna } from '../users/educt-test-server.test-fixture'
 import { setEductAuditBots } from './educt-audit'
-import { setEductRoomPosts } from './educt-audit-asker'
+import { setEductRoomPosts } from '../rooms/educt-room-store'
 import { eductAuditTurn } from './educt-audit-turns'
 import { eductAuditRows, resetEductAudit } from './educt-audit.test-fixture'
 
@@ -226,7 +226,10 @@ describe('Educt audit of turn ends', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the audit reads only author, turns and rootRequestId.
     const posts = stored as unknown as Record<string, BotGroupMessage>
     const lookup = (id: string) => posts[id] ?? null
-    setEductRoomPosts({ operationMessage: lookup, message: lookup })
+    const get = () => {
+      throw new Error('the audit reads no group')
+    }
+    setEductRoomPosts({ get, operationMessage: lookup, message: lookup, roomMessages: () => [] })
     // The bot was busy: the delivery waited as a card, and the send that opened the turn has its own
     // client id, carrying the room operation as its queued card's id.
     const opener = message(agentJournalSubmissionKey('card-send'))

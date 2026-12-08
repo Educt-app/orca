@@ -11,6 +11,7 @@ import type {
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { eductAuditTypedDelivered } from '../../../../educt/audit/educt-audit-typing'
+import { eductMayDriveTerminal } from '../../../../educt/roles/educt-roles'
 
 function isInputLocked(runtime: OrcaRuntimeService, stream: TerminalMultiplexStream): boolean {
   return isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)
@@ -31,7 +32,7 @@ export function handleMultiplexInputFrame(
   const arrivedAt = performance.now()
   // Mark policy-dropped locked/unclaimed input applied so replay cannot run it later; empty sequences fill abandoned slots.
   const deliver = async (): Promise<TerminalInputWriteOutcome> => {
-    if (!text || isInputLocked(runtime, stream)) {
+    if (!text || isInputLocked(runtime, stream) || !eductMayDriveTerminal(state.pairedDeviceId)) {
       return 'applied'
     }
     const claimed = await inputClaimTail

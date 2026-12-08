@@ -41,8 +41,6 @@ import {
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
-import { resolveRpcCallerIdentity } from '../callers/rpc-caller-identity'
-import { eductAuditRequest } from '../../../educt/audit/educt-audit-requests'
 
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
@@ -117,7 +115,6 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       )
     }
     const admitted = { method, request, caller, params: parsedParams.value }
-    eductAuditRequest(method.name, resolveRpcCallerIdentity(options), admitted.params)
     if (callerScope.kind !== 'bot-share') {
       return admitted
     }

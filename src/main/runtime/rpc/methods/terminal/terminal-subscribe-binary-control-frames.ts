@@ -6,6 +6,7 @@ import {
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { eductAuditTypedDelivered } from '../../../../educt/audit/educt-audit-typing'
+import { eductDropsTerminalFrame } from '../../../../educt/roles/educt-roles'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 
 type TerminalSubscribeBinaryControlState = {
@@ -39,7 +40,8 @@ export function registerTerminalSubscribeBinaryControlFrames(
   }
   let inputTail: Promise<unknown> = Promise.resolve()
   return registerBinaryStreamHandler(streamId, (frame) => {
-    if (controls.isClosed()) {
+    // Educt fork: a reader's view sends no keys and sets no size.
+    if (controls.isClosed() || eductDropsTerminalFrame(frame.opcode, args.pairedDeviceId)) {
       return
     }
     if (frame.opcode === TerminalStreamOpcode.Input) {

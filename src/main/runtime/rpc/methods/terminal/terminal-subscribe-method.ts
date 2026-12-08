@@ -11,6 +11,7 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
+import { eductMayDriveTerminal } from '../../../../educt/roles/educt-roles'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
@@ -51,8 +52,12 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       const rawClientId = params.client?.id
       const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
       const clientId = canonicalClient?.id
+      // Educt fork: a reader's view never sets the terminal's size.
+      const sized = eductMayDriveTerminal(pairedDeviceId)
+        ? params
+        : { ...params, viewport: undefined }
       const canonicalParams =
-        canonicalClient === params.client ? params : { ...params, client: canonicalClient }
+        canonicalClient === params.client ? sized : { ...sized, client: canonicalClient }
       // Register before PTY wait so unsubscribe, replacement and socket close cancel it; client-scoped keys allow sibling watchers.
       const registration = registerTerminalSubscription({
         runtime,
@@ -62,8 +67,14 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         requestSignal: signal,
         emit
       })
+      // Educt fork: a reader's phone never takes the terminal over (its display mode, a pending
+      // restore of the desktop's size).
+      if (!eductMayDriveTerminal(pairedDeviceId)) {
+        registration.addMobilePresence = async () => undefined
+      }
       try {
-        if (!leaf?.ptyId && params.client) {
+        // Educt fork: a reader's view never starts a terminal.
+        if (!leaf?.ptyId && params.client && eductMayDriveTerminal(pairedDeviceId)) {
           rendererMountRequestedBeforePty = runtime.requestRendererTerminalTabMount(params.terminal)
           const ptyId = await runtime
             .waitForLeafPtyId(params.terminal, 10_000, registration.signal)
