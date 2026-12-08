@@ -17,6 +17,7 @@ import {
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { subscribeToPtyEndpointLoss } from '../../../terminal/pty-endpoint-loss-signal'
+import { eductMayDriveTerminal } from '../../../../educt/roles/educt-roles'
 
 export async function initializeMultiplexStream(
   state: TerminalMultiplexConnection,
@@ -144,9 +145,11 @@ export async function initializeMultiplexStream(
     unsubscribeEndpointLoss()
   }
 
-  if (isMobile && request.client?.id) {
+  // Educt fork: a reader's view never sets the terminal's size or takes it over from a phone.
+  const drives = eductMayDriveTerminal(state.pairedDeviceId)
+  if (drives && isMobile && request.client?.id) {
     await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport)
-  } else if (request.client?.id && request.viewport) {
+  } else if (drives && request.client?.id && request.viewport) {
     // Subscribe records cleanup/geometry without ownership; later activity claims it.
     stream.registeredRemoteDesktopDriver = true
     stream.pendingRemoteDesktopViewport = request.viewport

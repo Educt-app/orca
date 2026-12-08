@@ -17,7 +17,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
 import { settleStoredRoomMail } from './bot-group-remote-answers'
-import { setEductRoomPosts } from '../educt/audit/educt-audit-asker'
+import { setEductRoomPosts } from '../educt/rooms/educt-room-store'
 import {
   createBotGroup,
   createBotGroupThread,

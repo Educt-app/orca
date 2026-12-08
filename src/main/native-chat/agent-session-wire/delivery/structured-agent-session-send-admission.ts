@@ -14,6 +14,7 @@ import type {
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import {
   type AgentSessionTurnContext,
   type TurnOutcome,
@@ -45,6 +46,8 @@ export type StructuredSendAdmissionParams = {
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
+  /** Educt fork: whether the send waits in the queue behind the chat's running turn. */
+  eductQueue?: (work: StructuredAgentSessionCurrentWork | null | undefined) => boolean
 }
 
 export type StructuredSendHostParams = Pick<
@@ -53,6 +56,7 @@ export type StructuredSendHostParams = Pick<
   | 'expectedEpoch'
   | 'admitting'
   | 'failedTurnContinuationOfTurnItemId'
+  | 'eductQueue'
 >
 
 type SendContext = Pick<
@@ -158,6 +162,8 @@ export async function admitStructuredAgentSessionSend(
     : params.body.from
       ? AGENT_MESSAGE_SOURCE
       : undefined
+  // Educt fork: a person's message waits behind a turn their own message didn't open.
+  const eductQueue = params.eductQueue ? params.eductQueue(await ctx.currentWork?.()) : false
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -181,7 +187,7 @@ export async function admitStructuredAgentSessionSend(
         fromAgent: !fromPerson && params.body.from !== undefined,
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
         deliveryMode:
-          pendingSwitch || targetSelection || params.delivery === 'queue-if-active'
+          pendingSwitch || targetSelection || params.delivery === 'queue-if-active' || eductQueue
             ? 'queue'
             : 'steer',
         ...(queueOnly ? { queueOnly: true } : {}),

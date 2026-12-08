@@ -16,6 +16,7 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/a
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+import { eductQueueRule } from '../../../../../educt/roles/educt-roles'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -37,6 +38,8 @@ export async function sendStructuredAgentSessionForClient(
   const typedBy = typedByOf(context)
   const result = await host.send(structuredCallerFor(context), {
     ...params,
+    // Educt fork: a person's message waits in the queue behind a turn they didn't open.
+    ...eductQueueRule(context.caller),
     body: { ...params.body, ...(typedBy ? { typedBy } : {}) },
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)

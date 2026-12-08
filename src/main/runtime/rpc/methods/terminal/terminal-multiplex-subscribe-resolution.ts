@@ -7,6 +7,7 @@ import type {
   MultiplexSubscribeRequest,
   TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
+import { eductMayDriveTerminal } from '../../../../educt/roles/educt-roles'
 
 function finalizeResolvedMultiplexPty(
   state: TerminalMultiplexConnection,
@@ -55,7 +56,8 @@ export function resolveMultiplexSubscribePty(
     emit({ type: 'end', streamId: request.streamId })
     return null
   }
-  if (leaf?.ptyId || !request.client) {
+  // Educt fork: a reader's view never starts a terminal.
+  if (leaf?.ptyId || !request.client || !eductMayDriveTerminal(state.pairedDeviceId)) {
     return finalizeResolvedMultiplexPty(state, request, leaf)
   }
   if (!ptyWaitAdmission.hasRoom()) {
