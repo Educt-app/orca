@@ -39,6 +39,8 @@ import {
   agentLaunchTabViewerRule,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import { typedByOf } from '../../callers/rpc-caller-typed-by'
+import { eductStampedFirstMessage } from '../../../../educt/users/educt-author'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -117,7 +119,9 @@ export function agentLaunchSurfaceFactory(
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
-        ...(firstMessage ? { firstMessage } : {}),
+        ...(firstMessage
+          ? { firstMessage: eductStampedFirstMessage(firstMessage, typedByOf(context)) }
+          : {}),
         ...(signal ? { signal } : {}),
         activate:
           !callerPresentsSurface &&

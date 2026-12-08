@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
+import { eductAuditTypedDelivered } from '../../../../educt/audit/educt-audit-typing'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 
 type TerminalSubscribeBinaryControlState = {
@@ -64,6 +65,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
             isMobile,
             arrivedAt
           })
+          eductAuditTypedDelivered(outcome, args.pairedDeviceId, params.terminal, text)
           if (!controls.isClosed() && outcome === 'rejected' && supportsWriteUnavailable) {
             controls.sendFrame(TerminalStreamOpcode.WriteUnavailable)
           }

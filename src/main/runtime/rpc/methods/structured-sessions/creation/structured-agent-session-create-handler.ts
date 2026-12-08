@@ -38,6 +38,8 @@ import {
   structuredAgentSessionClosedBeforeCreate,
   structuredAgentSessionClosedBeforeCreateRefusal
 } from './structured-agent-session-close-before-create'
+import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+import { eductStampedFirstMessage } from '../../../../../educt/users/educt-author'
 
 /** Attach-shaped requests bypass workspace create-support; ask the execution host directly so client-supplied locations cannot forge support. */
 async function resolveClientSuppliedAttach(params: z.infer<typeof AttachParams>, ctx: RpcContext) {
@@ -132,7 +134,9 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         ...(params.tabId ? { tabId: params.tabId } : {}),
         ...(params.optionsMode ? { optionsMode: params.optionsMode } : {}),
         ...(params.options ? { options: params.options } : {}),
-        ...(params.firstMessage ? { firstMessage: params.firstMessage } : {}),
+        ...(params.firstMessage
+          ? { firstMessage: eductStampedFirstMessage(params.firstMessage, typedByOf(ctx)) }
+          : {}),
         atRest: Boolean(
           params.forkFrom ||
           params.firstMessage ||

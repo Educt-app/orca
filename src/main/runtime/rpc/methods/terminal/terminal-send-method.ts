@@ -33,6 +33,10 @@ import {
   TERMINAL_INPUT_SESSION_METHOD,
   withTerminalInputSequence
 } from './terminal-send-input-sequence'
+import {
+  eductAuditedCheckpoint,
+  eductAuditTerminalSend
+} from '../../../../educt/audit/educt-audit-requests'
 
 // Every refused send reports the same zero-byte result, with the guard's reason when it has one.
 function refusedSend(
@@ -264,7 +268,7 @@ export const TERMINAL_SEND_METHODS = [
         } catch (error) {
           mobileFloorClaim.current?.rollback()
           if (acceptedPromptCheckpoint) {
-            return acceptedPromptCheckpoint
+            return eductAuditedCheckpoint(caller, params, acceptedPromptCheckpoint)
           }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
           if (refusedReason) {
@@ -294,6 +298,7 @@ export const TERMINAL_SEND_METHODS = [
             result
           )
         }
+        eductAuditTerminalSend(caller, params, result.accepted === true)
         // Deliberate mobile input claims its driver floor; clientless sends use the current mobile driver.
         return { send: answered(result) }
       }

@@ -37,7 +37,7 @@ export type SendBotGroupMessageOptions = {
 export async function sendBotGroupMessage(
   groups: BotGroupRuntime,
   input: z.infer<typeof BotGroupSend>,
-  options: SendBotGroupMessageOptions = {}
+  options: SendBotGroupMessageOptions & { person?: { id: string; name: string } } = {}
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
   let remoteBodies: Map<string, string> | null = null
@@ -96,7 +96,7 @@ export async function sendBotGroupMessage(
       audience,
       history,
       completed,
-      { id: input.messageId, text: input.text, images },
+      { id: input.messageId, text: input.text, images, person: options.person },
       groups.store.get(group.id).name
     )
     const stored = groups.store.append(
@@ -104,7 +104,7 @@ export async function sendBotGroupMessage(
         id: input.messageId,
         groupId: group.id,
         ...(input.threadId ? { threadId: input.threadId } : {}),
-        author: { kind: 'owner' },
+        author: { kind: 'owner', ...(options.person ? { person: options.person } : {}) },
         text: input.text,
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),

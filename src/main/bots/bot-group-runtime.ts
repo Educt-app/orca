@@ -17,6 +17,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
 import { settleStoredRoomMail } from './bot-group-remote-answers'
+import { setEductRoomPosts } from '../educt/audit/educt-audit-asker'
 import {
   createBotGroup,
   createBotGroupThread,
@@ -28,8 +29,7 @@ import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
   resumePendingGroupDeliveries,
-  sendBotGroupMessage,
-  type SendBotGroupMessageOptions
+  sendBotGroupMessage
 } from './bot-group-delivery'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
@@ -97,6 +97,7 @@ export function runtimeBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime {
   if (!groups) {
     groups = new BotGroupRuntime(runtime)
     runtimes.set(runtime, groups)
+    setEductRoomPosts(groups.store)
   }
   return groups
 }
@@ -253,8 +254,10 @@ export class BotGroupRuntime {
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
-  send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
-    sendBotGroupMessage(this, input, options)
+  send = (
+    input: z.infer<typeof BotGroupSend>,
+    options?: Parameters<typeof sendBotGroupMessage>[2]
+  ) => sendBotGroupMessage(this, input, options)
   newThread = (groupId: string) =>
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>

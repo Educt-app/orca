@@ -448,6 +448,7 @@
 2 src/main/droid/droid-hook-config-files.ts # hooks.json, or legacy hooks/hooks.json while it is absent, is read on the same one-shot startup install, toggle, status and uninstall paths as settings.json
 6 src/main/droid/hook-service.ts
 9 src/main/dsh/hook-service.ts
+1 src/main/educt/audit/educt-audit-store.ts # Educt fork audit: chmod 0600 of the database files, once when it opens
 2 src/main/emulator/android/android-avd-boot.ts
 2 src/main/emulator/android/android-command-runner.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts

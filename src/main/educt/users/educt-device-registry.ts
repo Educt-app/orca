@@ -5,6 +5,7 @@ import type {
 } from '../../runtime/rpc/server/pairing/device-entry'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
 import { setEductAdmission } from './educt-admission'
+import { setEductAuditTarget } from '../audit/educt-audit'
 import {
   eductParentsIn,
   eductUserOfDevice,
@@ -43,6 +44,10 @@ export class EductDeviceRegistry extends DeviceRegistry {
 
   closeUsers(): void {
     this.users.close()
+  }
+
+  usersOn(): boolean {
+    return this.users.current().kind === 'on'
   }
 
   userOf(deviceId: string): EductUser | null {
@@ -98,9 +103,11 @@ export function createEductDeviceRegistry(
   activeRegistry?.closeUsers()
   activeRegistry = null
   setEductAdmission(null)
+  setEductAuditTarget(null)
   const registry = new EductDeviceRegistry(userDataPath, onRefused)
   activeRegistry = registry
   setEductAdmission((deviceId) => registry.admitsDeviceId(deviceId))
+  setEductAuditTarget({ userDataPath, usersOn: () => registry.usersOn() })
   return registry
 }
 

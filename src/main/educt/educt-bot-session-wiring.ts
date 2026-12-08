@@ -1,0 +1,35 @@
+// Educt fork: what the bots' session wiring adds: the author's line on each person's message, and the
+// audit's view of the bots, their chats and their turns.
+import type { Bot } from '../../shared/bot-types'
+import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfSession } from '../bots/bot-session-tabs'
+import { setEductAuditBots } from './audit/educt-audit'
+import { eductAuditTurn } from './audit/educt-audit-turns'
+import { eductWithAuthorLine } from './users/educt-author'
+
+export const eductBotMentions = eductWithAuthorLine
+
+/** Gives the audit the host's bots, by id, by the chat a session is and by their homes. */
+export function eductWireBots(
+  botById: (botId: string) => Bot | undefined,
+  bots: () => readonly Bot[]
+): void {
+  setEductAuditBots({
+    name: (botId) => botById(botId)?.name ?? null,
+    ofSession: (sessionId) => botOfSession({ list: () => [...bots()] }, sessionId),
+    ofWorkspace: (workspaceKey) => botOfHomeWorkspace(bots(), workspaceKey)
+  })
+}
+
+/** A turn's reply is final: the audit reads the turn now, so an end a later turn supersedes counts. */
+export function eductAfterTurnReplied(
+  turnReplied: (sessionId: string, turnId: string) => void
+): (sessionId: string, turnId: string) => void {
+  return (sessionId, turnId) => {
+    turnReplied(sessionId, turnId)
+    eductAuditTurn(sessionId, turnId)
+  }
+}
+
+/** The turn's work is done: a call it left running in the background has finished. */
+export const eductAfterTurnEnded = eductAuditTurn

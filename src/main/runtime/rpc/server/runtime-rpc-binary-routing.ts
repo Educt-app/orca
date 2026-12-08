@@ -4,6 +4,7 @@ import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import type { DeviceRegistry } from './pairing/device-registry'
 import { createEductDeviceRegistry } from '../../../educt/users/educt-device-registry'
+import { eductWireBots } from '../../../educt/educt-bot-session-wiring'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
 import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
@@ -146,6 +147,11 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
         failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
       }
     }
+    // The audit's bots from the start, before any chat brings up the chats host.
+    eductWireBots(
+      (botId) => this.runtime.bots.list().find(({ id }) => id === botId),
+      () => this.runtime.bots.list()
+    )
     let deviceRegistry: DeviceRegistry
     try {
       deviceRegistry = createEductDeviceRegistry(this.userDataPath, (deviceIds) => {

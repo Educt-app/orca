@@ -10,6 +10,7 @@ import type {
 } from './terminal-input-sequence-ledger'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { eductAuditTypedDelivered } from '../../../../educt/audit/educt-audit-typing'
 
 function isInputLocked(runtime: OrcaRuntimeService, stream: TerminalMultiplexStream): boolean {
   return isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)
@@ -46,6 +47,7 @@ export function handleMultiplexInputFrame(
       // Ack only after provider handoff because clients delete their replay copy.
       requireWriteSettlement: sequenced
     })
+    eductAuditTypedDelivered(outcome, state.pairedDeviceId, stream.terminal, text)
     if (!sequenced && outcome !== 'paused') {
       state.notifyStreamWriteUnavailable(stream, outcome)
     }
