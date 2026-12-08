@@ -12,6 +12,7 @@
 5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 25 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
 5 src/main/codex/history/index/codex-state-db.ts
+9 src/main/educt/audit/educt-audit-store.ts # Educt fork audit: open, schema and retention cut once per server start; then one small INSERT per audited person action (WAL, synchronous=NORMAL, no fsync per row)
 44 src/main/github/pr-watch/pr-check-event-tables.ts
 14 src/main/github/pr-watch/pr-pending-actions.ts
 16 src/main/github/pr-watch/pr-watch-tables.ts

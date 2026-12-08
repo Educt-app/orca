@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Educt fork: manage the people in educt-users.json on the server (see EDUCT.md).
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import process from 'node:process'
+import { fail, userDataPath } from './educt-user-data.mjs'
 import {
   EDUCT_ROLES,
   eductBindingOf,
@@ -26,40 +26,6 @@ const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-
 
 Pasta de dados: --user-data, ou ORCA_USER_DATA_PATH, ou a do orca-ide serve
 (Linux: $XDG_CONFIG_HOME/orca ou ~/.config/orca).`
-
-function fail(message) {
-  process.stderr.write(`${message}\n`)
-  process.exit(1)
-}
-
-// The same folder `orca-ide serve` hands its server (resolveLaunchUserDataPath).
-function platformUserDataPath() {
-  if (process.platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support', 'orca')
-  }
-  if (process.platform === 'win32') {
-    if (!process.env.APPDATA) {
-      fail('APPDATA não está definido. Use --user-data.')
-    }
-    return join(process.env.APPDATA, 'orca')
-  }
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca')
-}
-
-function userDataPath(args) {
-  const index = args.indexOf('--user-data')
-  if (index !== -1) {
-    const value = args[index + 1]
-    if (!value) {
-      fail('--user-data precisa de uma pasta')
-    }
-    args.splice(index, 2)
-    return resolve(value)
-  }
-  return process.env.ORCA_USER_DATA_PATH
-    ? resolve(process.env.ORCA_USER_DATA_PATH)
-    : platformUserDataPath()
-}
 
 function readDevices(dataPath) {
   const path = join(dataPath, DEVICES_FILENAME)

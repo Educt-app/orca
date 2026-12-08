@@ -117,7 +117,11 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     threadId: z.string().min(1).optional(),
     sequence: z.number().int().nonnegative(),
     author: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('owner') }),
+      z.object({
+        kind: z.literal('owner'),
+        /** Educt fork: the person who posted, from the server's binding of their device. */
+        person: z.object({ id: z.string(), name: z.string() }).optional().catch(undefined)
+      }),
       z.object({ kind: z.literal('bot'), id: z.string(), name: z.string() })
     ]),
     text: z.string(),
