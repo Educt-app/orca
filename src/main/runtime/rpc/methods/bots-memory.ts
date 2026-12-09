@@ -21,6 +21,7 @@ import { botHomeFolder } from '../../../bots/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { eductMemoryPersonOf } from '../../../educt/memory/educt-memory-authors'
 
 // Requests waiting on one history read share one view: a stalled disk holds no work per request.
 const historyViews = new WeakMap<
@@ -58,7 +59,10 @@ export const BOT_MEMORY_METHODS = [
           bot.id,
           botHomeFolder(bot),
           params.fact,
-          caller ? { kind: 'bot', sessionId: caller } : { kind: 'owner' }
+          // Educt fork: the person who asked (educt-memory-authors.ts).
+          caller
+            ? { kind: 'bot', sessionId: caller }
+            : { kind: 'owner', ...eductMemoryPersonOf(context) }
         )
       }
     }
@@ -79,7 +83,7 @@ export const BOT_MEMORY_METHODS = [
       await context.runtime.bots.memory.change(
         bot.id,
         botHomeFolder(bot),
-        { kind: 'owner' },
+        { kind: 'owner', ...eductMemoryPersonOf(context) },
         (file) => {
           if (params.fact === undefined) {
             const asked = quickAddBotMemoryChange(file, params.text, botMemoryDate(new Date()))
@@ -125,7 +129,12 @@ export const BOT_MEMORY_METHODS = [
       context.runtime.bots.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
       return {
-        undone: await context.runtime.bots.memory.undo(bot.id, botHomeFolder(bot), params.id)
+        undone: await context.runtime.bots.memory.undo(
+          bot.id,
+          botHomeFolder(bot),
+          params.id,
+          eductMemoryPersonOf(context)
+        )
       }
     }
   })
