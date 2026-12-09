@@ -72,7 +72,7 @@ export async function subscribeSessionTabsInventory(
       context.clientKind,
       context.capabilitySource?.current ?? context.clientCapabilities,
       context.runtime,
-      scope
+      { scope, deviceId: pairedDeviceId }
     ) as SessionTabsChange
   const emitChange = (projected: SessionTabsChange): void => {
     if (closed) {

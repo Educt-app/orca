@@ -449,6 +449,7 @@
 6 src/main/droid/hook-service.ts
 9 src/main/dsh/hook-service.ts
 1 src/main/educt/audit/educt-audit-store.ts # Educt fork audit: chmod 0600 of the database files, once when it opens
+1 src/main/educt/users/educt-device-registry.ts # Educt fork: loadEductChatOwners reads educt-chat-owners.json once as pairing loads, before any device signs in
 2 src/main/emulator/android/android-avd-boot.ts
 2 src/main/emulator/android/android-command-runner.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
@@ -1212,7 +1213,7 @@
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
 3 src/main/runtime/rpc/server/runtime-metadata.ts
-2 src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts
+3 src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts # Educt fork: createEductDeviceRegistry reads educt-chat-owners.json once as pairing loads
 8 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
 1 src/main/runtime/rpc/server/runtime-rpc-network-exposure.ts
 1 src/main/runtime/rpc/server/runtime-rpc-request-admission.ts

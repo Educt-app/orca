@@ -1,11 +1,13 @@
 // Educt fork: the checks every request upstream admitted takes before it runs: the caller's role
-// (educt-roles.ts) and their reach on the bots it names (educt-bot-access.ts), then what only a
-// turn's own person may do (educt-turn-gate.ts), then the audit row.
+// (educt-roles.ts), their reach on the bots and private chats it names (educt-bot-access.ts,
+// educt-chat-privacy.ts), then what only a turn's own person may do (educt-turn-gate.ts), then the
+// audit row; a new chat in a bot's home is its person's from then on.
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { resolveRpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
 import { eductAuditRequest } from '../audit/educt-audit-requests'
 import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
+import { eductChatRefusal, eductClaimNewChat } from '../chats/educt-chat-privacy'
 import { eductBotRefusal } from './educt-bot-access'
 import { eductRoleRefusal } from './educt-roles'
 import { eductTurnRefusal } from './educt-turn-gate'
@@ -33,11 +35,13 @@ function check<R extends Admitted | Refused>(
   const caller = resolveRpcCallerIdentity(transport)
   const role =
     eductRoleRefusal(method.name, method.permission, caller, params) ??
-    eductBotRefusal(method, caller, params)
+    eductBotRefusal(method, caller, params) ??
+    eductChatRefusal(method, caller, params)
   if (role) {
     return { rejected: refuse(role) }
   }
   const audited = (): R => {
+    eductClaimNewChat(method.name, caller, params)
     eductAuditRequest(method.name, caller, params)
     return admission
   }

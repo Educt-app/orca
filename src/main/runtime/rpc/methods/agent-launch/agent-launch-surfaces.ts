@@ -41,6 +41,7 @@ import {
 } from './agent-launch-tab-publication'
 import { typedByOf } from '../../callers/rpc-caller-typed-by'
 import { eductStampedFirstMessage } from '../../../../educt/users/educt-author'
+import { eductClaimChatIn } from '../../../../educt/chats/educt-chat-privacy'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -69,6 +70,8 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      // Educt fork: a person's chat in a bot's home is theirs before it opens.
+      eductClaimChatIn(context.caller, `id:${worktreeId}`, sessionId)
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
