@@ -8,6 +8,7 @@ import {
 } from './session-tab-browser-placement-projection'
 import { projectSessionTabFileHosts } from './session-tab-file-host-projection'
 import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { eductTabsFor } from '../../../../educt/chats/educt-chat-privacy'
 
 function narrowSnapshotToAgentSessions(
   snapshot: RuntimeMobileSessionTabsResult
@@ -50,10 +51,15 @@ export function projectSessionTabsForInventoryStream(
   clientKind: 'mobile' | 'runtime' | undefined,
   clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2],
   hosts: ClientHostedPageHosts,
-  scope?: MobileSessionTabSubscription['scope']
+  /** The stream's scope, and (Educt fork) the paired device it goes to. */
+  { scope, deviceId }: { scope?: MobileSessionTabSubscription['scope']; deviceId?: string } = {}
 ): RuntimeMobileSessionTabsResult {
   const scoped = scope === 'agent-sessions' ? narrowSnapshotToAgentSessions(snapshot) : snapshot
-  const projected = projectSessionTabsForClient(scoped, clientKind, clientCapabilities, hosts)
+  // Educt fork: without another person's private chats, before any delta is encoded.
+  const projected = eductTabsFor(
+    deviceId,
+    projectSessionTabsForClient(scoped, clientKind, clientCapabilities, hosts)
+  )
   if (
     clientKind === 'mobile' ||
     !projected.tabs.some((tab) => tab.type === 'agent-session' && tab.chatStatus)

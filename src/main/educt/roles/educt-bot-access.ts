@@ -76,7 +76,7 @@ export function eductBotOfSession(sessionId: string): string | undefined {
 }
 
 /** The bot whose home a workspace selector names: `folder:<id>`, or `id:folder:<id>`. */
-function homeBot(selector: string | undefined): string | undefined {
+export function eductHomeBot(selector: string | undefined): string | undefined {
   const key = selector?.startsWith('id:') ? selector.slice('id:'.length) : selector
   return key ? eductAuditBot(null, null, key)?.id : undefined
 }
@@ -114,13 +114,15 @@ export function eductBotsNamed(
       const sessionId = share.sessionId(params)
       add(sessionId ? eductBotsOfSession(sessionId) : [])
     } else if (share.kind === 'bot-folder') {
-      add([homeBot(share.read(params)?.worktree)])
+      add([eductHomeBot(share.read(params)?.worktree)])
     }
   }
   // A bot by id or name (`bot`, `forBot`), and a bot's home as the workspace a call works in.
   add([text(fields.botId), botField(fields.bot), botField(fields.forBot)])
   add(
-    [text(fields.worktree), text(fields.workspaceId), text(fields.folderWorkspaceId)].map(homeBot)
+    [text(fields.worktree), text(fields.workspaceId), text(fields.folderWorkspaceId)].map(
+      eductHomeBot
+    )
   )
   for (const sessionId of [text(fields.sessionId), text(fieldsOf(fields.envelope).sessionId)]) {
     add(sessionId ? eductBotsOfSession(sessionId) : [])

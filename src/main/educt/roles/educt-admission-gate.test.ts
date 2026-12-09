@@ -10,7 +10,9 @@ import { defineMethod } from '../../runtime/rpc/core'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { SHARE_BY_BOT } from '../../../shared/bots/bot-share-rpc-methods'
+import { setEductAuditBots } from '../audit/educt-audit'
 import { eductAuditRows, resetEductAudit } from '../audit/educt-audit.test-fixture'
+import { resetEductChatOwners } from '../chats/educt-chat-owners'
 import { eductRolesServer, serveChats } from './educt-roles.test-fixture'
 
 let dir: string
@@ -24,6 +26,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetEductAudit()
+  resetEductChatOwners()
   setStructuredAgentSessionHost(null)
   vi.restoreAllMocks()
   removeTreeSync(dir)
@@ -120,5 +123,43 @@ describe('Educt checks in the dispatcher', () => {
       error: { code: 'forbidden', message: 'Bot não encontrado neste servidor.' }
     })
     expect(await call('bia', 'bots.chats', { botId: 'open' })).toMatchObject({ ok: true })
+  })
+
+  it("makes a chat a person opens in a bot's home theirs, and answers it as not there to others", async () => {
+    const { devices } = await eductRolesServer(dir)
+    serveChats({})
+    setEductAuditBots({
+      name: () => 'Bot',
+      ofSession: () => null,
+      ofWorkspace: (key) => (key === 'folder:home-b1' ? { id: 'b1', name: 'Bot' } : null)
+    })
+    const loose = z.object({}).passthrough()
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(),
+      methods: ['agentSession.create', 'agentSession.cancel'].map((name) =>
+        defineMethod({
+          name,
+          permission: 'workspace',
+          share: 'not-shared',
+          params: loose,
+          handler: async () => 'feito'
+        })
+      )
+    })
+    const call = async (who: string, name: string, params: unknown) => {
+      const response = await rpc.dispatch(
+        { id: 'r', authToken: '', method: name, params },
+        { pairedDeviceId: devices[who] }
+      )
+      return response.ok ? 'ok' : response.error.message
+    }
+    const create = { envelope: { sessionId: 'novo' }, worktree: 'id:folder:home-b1' }
+    expect(await call('ana', 'agentSession.create', create)).toBe('ok')
+    const cancel = { envelope: { sessionId: 'novo' } }
+    expect(await call('bia', 'agentSession.cancel', cancel)).toBe(
+      'Chat não encontrado neste servidor.'
+    )
+    expect(await call('ana', 'agentSession.cancel', cancel)).toBe('ok')
+    expect(await call('adm', 'agentSession.cancel', cancel)).toBe('ok')
   })
 })

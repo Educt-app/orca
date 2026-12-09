@@ -8,6 +8,7 @@ import {
 } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { eductAuditBot } from '../audit/educt-audit'
 import { eductBotsOfSession, eductDeviceSeesBot } from './educt-bot-access'
+import { eductDeviceSeesChat } from '../chats/educt-chat-privacy'
 import { eductRoleUserOf } from './educt-roles'
 
 type Transport = Parameters<typeof resolveRpcCallerIdentity>[0]
@@ -42,7 +43,10 @@ export function eductDeviceSeesNotice(deviceId: string | undefined, notice: unkn
     ...(sessionId ? eductBotsOfSession(sessionId) : []),
     ...(home ? [eductAuditBot(null, null, home)?.id] : [])
   ]
-  return bots.every((botId) => !botId || eductDeviceSeesBot(deviceId, botId))
+  return (
+    bots.every((botId) => !botId || eductDeviceSeesBot(deviceId, botId)) &&
+    (!sessionId || eductDeviceSeesChat(deviceId, sessionId))
+  )
 }
 
 /** A room is seen when every bot in it is. */
@@ -127,5 +131,6 @@ export function eductFilterResult(
 export function eductListsSession(deviceId: string | undefined): (sessionId: string) => boolean {
   return (sessionId) =>
     !limited(deviceId) ||
-    eductBotsOfSession(sessionId).every((botId) => eductDeviceSeesBot(deviceId, botId))
+    (eductBotsOfSession(sessionId).every((botId) => eductDeviceSeesBot(deviceId, botId)) &&
+      eductDeviceSeesChat(deviceId, sessionId))
 }

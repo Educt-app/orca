@@ -14,6 +14,7 @@ import {
   type EductUser
 } from './educt-users-file'
 import { EductUsersReader, type EductUsersRuntimeState } from './educt-users-reader'
+import { loadEductChatOwners } from '../chats/educt-chat-owners'
 
 let activeRegistry: EductDeviceRegistry | null = null
 
@@ -113,6 +114,8 @@ export function createEductDeviceRegistry(
   setEductAuditTarget(null)
   const registry = new EductDeviceRegistry(userDataPath, onRefused)
   activeRegistry = registry
+  // The private chats' owners load with the people they belong to.
+  loadEductChatOwners(userDataPath)
   setEductAdmission((deviceId) => registry.admitsDeviceId(deviceId))
   setEductAuditTarget({ userDataPath, usersOn: () => registry.usersOn() })
   return registry

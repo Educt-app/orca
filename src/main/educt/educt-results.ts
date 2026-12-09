@@ -1,0 +1,54 @@
+// Educt fork: an answer on its way to a paired device, as its person may see it (the bots and chats
+// they reach, who wrote each room post), and the private chat a create made once the chats were on.
+import { resolveRpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
+import { eductChatListFor, eductClaimCreatedChat, eductTabsFor } from './chats/educt-chat-privacy'
+import { eductFilterResult } from './roles/educt-bot-lists'
+import { eductRoleUserOf } from './roles/educt-roles'
+import { eductRoomPageFor } from './rooms/educt-room-authors'
+
+type Transport = Parameters<typeof resolveRpcCallerIdentity>[0]
+
+/** Answers that list chats: a bot's list, tree and search, and the chats a restart can resume. */
+const CHAT_LISTS: ReadonlySet<string> = new Set([
+  'bots.chats',
+  'bots.chatTree',
+  'bots.chats.search',
+  'agentSession.restartResumable'
+])
+
+function fieldsOf(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? { ...value } : {}
+}
+
+/** A tab snapshot, or a list of them (`snapshots`), without another person's private chats. */
+function tabsFor(deviceId: string | undefined, result: unknown): unknown {
+  const fields = fieldsOf(result)
+  if (Array.isArray(fields.tabs) && 'activeTabId' in fields) {
+    return eductTabsFor(deviceId, {
+      ...fields,
+      tabs: fields.tabs,
+      activeTabId: typeof fields.activeTabId === 'string' ? fields.activeTabId : null
+    })
+  }
+  return Array.isArray(fields.snapshots)
+    ? { ...fields, snapshots: fields.snapshots.map((snapshot) => tabsFor(deviceId, snapshot)) }
+    : result
+}
+
+export function eductAfterResult(
+  { method: { name: methodName }, params }: { method: { name: string }; params: unknown },
+  transport: Transport,
+  result: unknown
+): unknown {
+  const caller = resolveRpcCallerIdentity(transport)
+  eductClaimCreatedChat(methodName, caller, params, result)
+  const deviceId = caller?.kind === 'paired-device' ? caller.deviceId : undefined
+  const listed = eductFilterResult(methodName, transport, result)
+  if (methodName === 'bots.groups.read') {
+    return eductRoomPageFor(eductRoleUserOf(caller), listed)
+  }
+  if (CHAT_LISTS.has(methodName)) {
+    return eductChatListFor(deviceId, listed)
+  }
+  return methodName.startsWith('session.tabs.') ? tabsFor(deviceId, listed) : listed
+}
