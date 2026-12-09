@@ -10,6 +10,7 @@ import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import type { RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
+import { eductItemsPersonOf } from '../../../educt/items/educt-item-marks'
 
 const REFUSAL = 'Only your owner changes items this way, in Orca.'
 
@@ -18,26 +19,32 @@ export function ownerActor(context: RpcContext): BotItemOwnerActor {
   ownerOnly(context, REFUSAL)
   context.runtime.bots.assertEnabled()
   const share = actingTeammateOf(context)
+  // Educt fork: a person of the server's users is the author too (educt-item-marks.ts).
+  const person = share
+    ? {
+        accountId: share.accountId,
+        name: botShareGivenName(
+          context.runtime.bots.list().find((bot) => bot.id === share.botId) ?? {},
+          share.accountId
+        )
+      }
+    : eductItemsPersonOf(context)
   return {
     kind: 'owner',
     ...(context.pairedDeviceId ? { device: context.pairedDeviceId } : {}),
-    ...(share
-      ? {
-          person: {
-            accountId: share.accountId,
-            name: botShareGivenName(
-              context.runtime.bots.list().find((bot) => bot.id === share.botId) ?? {},
-              share.accountId
-            )
-          }
-        }
-      : {})
+    ...(person ? { person } : {})
   }
+}
+
+/** Whose marks a call reads and moves: a teammate's, (Educt fork) a person of the server's users',
+ *  or the owner's (null). */
+function marksPersonOf(context: RpcContext): { accountId: string } | null {
+  return actingTeammateOf(context) ?? eductItemsPersonOf(context)
 }
 
 /** The caller as an unseen mark's viewer: the owner, or the teammate by account. */
 export function itemsViewerOf(context: RpcContext): string {
-  return actingTeammateOf(context)?.accountId ?? BOT_ITEM_OWNER_VIEWER
+  return marksPersonOf(context)?.accountId ?? BOT_ITEM_OWNER_VIEWER
 }
 
 /** Items a call names must be its named bot's (the shared bot, on a teammate's call). */
@@ -53,7 +60,7 @@ export function assertItemsOfBot(
 
 /** The caller's own seen mark on the bot: the owner's, or the teammate's. */
 export function itemsSeenOf(context: RpcContext, bot: Bot | undefined): number {
-  const share = actingTeammateOf(context)
+  const share = marksPersonOf(context)
   return (share ? bot?.itemsSeenBy?.[share.accountId] : bot?.itemsSeen) ?? 0
 }
 
@@ -71,7 +78,7 @@ export async function markItemsSeen(
   if (latest <= saved) {
     return botItemEventId(saved)
   }
-  const share = actingTeammateOf(context)
+  const share = marksPersonOf(context)
   // One cursor per person in the bot's settings, so their desktop and paired phone agree.
   const updated = await bots.update(botId, (bot) =>
     share
@@ -88,7 +95,7 @@ export async function markItemsSeen(
 
 /** The caller's own Activity marks on the bot's items: the owner's, or the teammate's. */
 export function itemMarksOf(context: RpcContext, bot: Bot): Record<string, BotItemActivityMark> {
-  const share = actingTeammateOf(context)
+  const share = marksPersonOf(context)
   return (share ? bot.itemActivityMarksBy?.[share.accountId] : bot.itemActivityMarks) ?? {}
 }
 
@@ -98,7 +105,7 @@ export function withItemMarks(
   bot: Bot,
   marks: Record<string, BotItemActivityMark>
 ): Partial<Bot> {
-  const share = actingTeammateOf(context)
+  const share = marksPersonOf(context)
   return share
     ? { itemActivityMarksBy: { ...bot.itemActivityMarksBy, [share.accountId]: marks } }
     : { itemActivityMarks: marks }
