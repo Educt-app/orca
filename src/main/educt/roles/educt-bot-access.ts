@@ -17,7 +17,8 @@ import { EDUCT_READER_METHODS } from './educt-reader-methods'
 import { eductRoleUserOf } from './educt-roles'
 
 export const EDUCT_BOT_HIDDEN = 'Bot não encontrado neste servidor.'
-const READ_ONLY = 'Você só pode ver este bot neste servidor, não mudar nem conversar.'
+export const EDUCT_BOT_READ_ONLY =
+  'Você só pode ver este bot neste servidor, não mudar nem conversar.'
 
 function fieldsOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? { ...value } : {}
@@ -150,7 +151,9 @@ export function eductBotRefusal(
   if (levels.includes('none')) {
     return EDUCT_BOT_HIDDEN
   }
-  return levels.includes('read') && !EDUCT_READER_METHODS.has(method.name) ? READ_ONLY : null
+  return levels.includes('read') && !EDUCT_READER_METHODS.has(method.name)
+    ? EDUCT_BOT_READ_ONLY
+    : null
 }
 
 /** Whether a paired device's person may see a bot; true when the rules don't apply. */

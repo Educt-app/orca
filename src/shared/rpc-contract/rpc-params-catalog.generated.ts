@@ -441,6 +441,12 @@ import {
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
 import {
+  EductBotFolderCreate,
+  EductBotFolderDelete,
+  EductBotFolderMove,
+  EductBotFolderRename
+} from './educt-bot-folders-params'
+import {
   AttachParams as AttachParamsOfEmulatorParams,
   AxParams,
   ButtonParams,
@@ -1437,6 +1443,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.folders.create': EductBotFolderCreate,
+  'bots.folders.delete': EductBotFolderDelete,
+  'bots.folders.list': null,
+  'bots.folders.move': EductBotFolderMove,
+  'bots.folders.rename': EductBotFolderRename,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,

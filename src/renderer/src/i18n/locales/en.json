@@ -33273,5 +33273,26 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "educt": {
+    "botFolders": {
+      "cancel": "Cancel",
+      "collapse": "Collapse {{name}}",
+      "create": "Create",
+      "createTitle": "New folder",
+      "delete": "Delete folder",
+      "dialogDescription": "Folders organize the bots of this server for everyone paired with it.",
+      "expand": "Expand {{name}}",
+      "moveTo": "Move to folder",
+      "nameLabel": "Folder name",
+      "newFolder": "New folder",
+      "newFolderMenu": "New folder…",
+      "newFolderOn": "On {{machine}}",
+      "options": "Folder options",
+      "removeFrom": "Remove from folder",
+      "rename": "Rename folder…",
+      "renameTitle": "Rename folder",
+      "save": "Save"
+    }
   }
 }
