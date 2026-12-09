@@ -54,6 +54,8 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { EductBotFolderDialogs } from '@/educt/bot-folders/BotFolderDialogs'
+import { useEductBotFolderRows } from '@/educt/bot-folders/bot-folder-rows'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -157,6 +159,13 @@ export function SidebarBotsSection({
     setNewMenuOpen(false)
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
+  const listShown = !collapsed && entries.length > 0
+  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
+  // Educt fork: the folders' rows; only entries in no folder drag (bot-folder-rows.tsx).
+  const folderRows = useEductBotFolderRows(
+    entries,
+    pendingRenameKey ?? reveal.request?.target.entryKey
+  )
   const facts = useMemo(() => {
     const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
@@ -164,8 +173,8 @@ export function SidebarBotsSection({
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
+    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, folderRows.rootEntries.map(({ id }) => id)]]),
+    [folderRows.rootEntries]
   )
   const dragItemById = useMemo(
     () =>
@@ -208,8 +217,6 @@ export function SidebarBotsSection({
     onCommitProjectGroupTabOrder: commitOrder,
     getScrollContainer: () => listRef.current
   })
-  const listShown = !collapsed && entries.length > 0
-  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
       setPendingRenameKey(entryKey)
@@ -337,19 +344,20 @@ export function SidebarBotsSection({
             ) : collapsed ? null : (
               <>
                 <BotSidebarVirtualRows
-                  entries={entries}
+                  entries={folderRows.rows}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                  renderEntry={(entry, index) => {
-                    const entryDrag: BotSidebarEntryDrag | undefined = draggable
-                      ? {
-                          index,
-                          dragging: drag.state.draggingGroupId === entry.id,
-                          settling: drag.state.draggingGroupId !== null,
-                          offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
-                          onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
-                        }
-                      : undefined
+                  renderEntry={folderRows.render((entry, index) => {
+                    const entryDrag: BotSidebarEntryDrag | undefined =
+                      draggable && index >= 0
+                        ? {
+                            index,
+                            dragging: drag.state.draggingGroupId === entry.id,
+                            settling: drag.state.draggingGroupId !== null,
+                            offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
+                            onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
+                          }
+                        : undefined
                     return entry.kind === 'group' ? (
                       <BotSidebarDragFrame id={entry.id} drag={entryDrag}>
                         <BotGroupRow
@@ -376,7 +384,7 @@ export function SidebarBotsSection({
                         }
                       />
                     )
-                  }}
+                  })}
                 />
                 {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
                   <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
@@ -386,6 +394,7 @@ export function SidebarBotsSection({
           </div>
         </BotsRevealProvider>
       </BotSidebarSearchHost>
+      <EductBotFolderDialogs />
       {newBotOpen ? (
         <LazyNewBotDialog
           open={newBotOpen}

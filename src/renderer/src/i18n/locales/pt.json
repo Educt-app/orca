@@ -32378,5 +32378,26 @@
     "removal": {
       "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
     }
+  },
+  "educt": {
+    "botFolders": {
+      "cancel": "Cancelar",
+      "collapse": "Recolher {{name}}",
+      "create": "Criar",
+      "createTitle": "Nova pasta",
+      "delete": "Apagar pasta",
+      "dialogDescription": "As pastas organizam os bots deste servidor para todos que estão pareados nele.",
+      "expand": "Expandir {{name}}",
+      "moveTo": "Mover para pasta",
+      "nameLabel": "Nome da pasta",
+      "newFolder": "Nova pasta",
+      "newFolderMenu": "Nova pasta…",
+      "newFolderOn": "Em {{machine}}",
+      "options": "Opções da pasta",
+      "removeFrom": "Tirar da pasta",
+      "rename": "Renomear pasta…",
+      "renameTitle": "Renomear pasta",
+      "save": "Salvar"
+    }
   }
 }

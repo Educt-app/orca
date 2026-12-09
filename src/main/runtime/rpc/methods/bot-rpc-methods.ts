@@ -1,4 +1,5 @@
 import { BOT_GROUP_METHODS } from './bot-groups'
+import { EDUCT_BOT_FOLDER_METHODS } from '../../../educt/folders/educt-bot-folder-methods'
 import { BOT_METHODS } from './bots'
 import { BOT_TAKE_OVER_METHOD } from './bots-take-over'
 import { BOT_RUN_SEND_AGAIN_METHOD } from './bots-run-send-again'
@@ -42,6 +43,8 @@ export const BOT_RPC_METHODS = [
   BOT_TAKE_OVER_METHOD,
   BOT_RUN_SEND_AGAIN_METHOD,
   ...BOT_GROUP_METHODS,
+  // Educt fork: folders of the Bots section (educt-bot-folder-methods.ts).
+  ...EDUCT_BOT_FOLDER_METHODS,
   ...BOT_ACCESS_METHODS,
   ...BOT_SLACK_METHODS,
   ...BOT_LINEAR_METHODS,

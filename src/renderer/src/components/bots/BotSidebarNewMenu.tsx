@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { openBotTemplates } from './templates/bot-templates-open'
+import { EductNewFolderMenuItem } from '@/educt/bot-folders/BotFolderMenus'
 
 // The + menu's rows only: 28px tall (a 20px line in the item's own 4px padding), roomier than other menus.
 const BOT_MENU_ROW = 'flex min-h-5 items-center gap-2'
@@ -112,6 +113,8 @@ export function BotSidebarNewMenu({
             {t('bots.groups.newGroup', 'New group')}
           </span>
         </DropdownMenuItem>
+        {/* Educt fork: folders of the Bots section (BotFolderMenus.tsx). */}
+        <EductNewFolderMenuItem rowClassName={BOT_MENU_ROW} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
