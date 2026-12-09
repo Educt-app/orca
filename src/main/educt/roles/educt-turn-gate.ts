@@ -1,12 +1,15 @@
 // Educt fork: what only who asked for a turn, or an admin, may do to it, checked after the role rules
 // (educt-roles.ts) with the chat's journal read. Answering or dismissing an agent's approval or
 // question goes to the person of the turn that asked it. Stopping, rewinding, closing or deleting a
-// chat and switching its agent or its options go to the person of the turn running now; a chat with no turn running
-// is anyone's. A queued message is its writer's to change, move or send, and joins a running turn
-// only of its writer's. What stops many chats at once (a workspace, a bot, a room) waits until no
-// other person's turn runs on the server. A turn no person is proven for (an agent's, an
-// automation's, several people's) is the admin's. Stopping a room is in educt-room-stop.ts.
+// chat and switching its agent or its options go to the person of the turn running now; a chat with
+// no turn running is anyone's. A bot's `approval` rule can give these to any member or to an admin
+// alone instead (educt-bot-access.ts). A queued message is its writer's to change, move or send, and
+// joins a running turn only of its writer's, unless the bot's `busy` rule lets it join anyone's.
+// What stops many chats at once (a workspace, a bot, a room) waits until no other person's turn runs
+// on the server. A turn no person is proven for (an agent's, an automation's, several people's) is
+// the admin's. Stopping a room is in educt-room-stop.ts.
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { eductBotOfSession, eductBotPolicy } from './educt-bot-access'
 import { eductRoleUserOf } from './educt-roles'
 import { eductRoomStopRefusal } from './educt-room-stop'
 import {
@@ -146,11 +149,7 @@ async function turnRefusal(
   if (!sessionId) {
     return null
   }
-  const refused = `Só quem pediu o turno, ou um admin, pode ${rule.action}.`
-  const item = rule.item ? text(rule.item(params)) : undefined
-  if (item && (await eductItemOwner(sessionId, item)) !== userId) {
-    return refused
-  }
+  const policy = eductBotPolicy(eductBotOfSession(sessionId))
   if (rule.queued) {
     for (const id of rule.queued(params)) {
       const queued = text(id)
@@ -158,8 +157,27 @@ async function turnRefusal(
         return `Só quem escreveu a mensagem da fila, ou um admin, pode ${rule.action}.`
       }
     }
+    // A bot whose messages join a running turn takes a queued one into anyone's.
+    const running =
+      rule.running && policy.busy === 'queue' ? await eductRunningTurnOwner(sessionId) : null
+    return running === null || running === userId
+      ? null
+      : `A mensagem espera na fila: o turno em andamento é de outra pessoa, e só ela ou um admin pode ${rule.action}.`
   }
+  // Who decides for the bot's turns, by its approval policy: any member, an admin, or who asked.
+  if (policy.approval === 'member') {
+    return null
+  }
+  const item = rule.item ? text(rule.item(params)) : undefined
   const running = rule.running ? await eductRunningTurnOwner(sessionId) : null
+  if (policy.approval === 'admin') {
+    // A chat with nothing to decide (no question named, no turn running) is anyone's still.
+    return item || running !== null ? `Neste bot, só um admin pode ${rule.action}.` : null
+  }
+  const refused = `Só quem pediu o turno, ou um admin, pode ${rule.action}.`
+  if (item && (await eductItemOwner(sessionId, item)) !== userId) {
+    return refused
+  }
   return running === null || running === userId ? null : refused
 }
 

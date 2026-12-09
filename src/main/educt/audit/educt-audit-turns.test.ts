@@ -229,7 +229,13 @@ describe('Educt audit of turn ends', () => {
     const get = () => {
       throw new Error('the audit reads no group')
     }
-    setEductRoomPosts({ get, operationMessage: lookup, message: lookup, roomMessages: () => [] })
+    setEductRoomPosts({
+      get,
+      memberOf: () => null,
+      operationMessage: lookup,
+      message: lookup,
+      roomMessages: () => []
+    })
     // The bot was busy: the delivery waited as a card, and the send that opened the turn has its own
     // client id, carrying the room operation as its queued card's id.
     const opener = message(agentJournalSubmissionKey('card-send'))

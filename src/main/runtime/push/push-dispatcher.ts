@@ -34,6 +34,7 @@ export {
   livePushTargets,
   type PushDispatcherRegistry
 } from './push-target-registry'
+import { eductDeviceSeesNotice } from '../../educt/roles/educt-bot-lists'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
@@ -199,7 +200,9 @@ export class PushDispatcher {
       const { deviceId, registration } = target
       if (
         !allowsMobilePushDelivery(registration.filter, event) ||
-        (registration.tokenDigest !== undefined && covered.has(registration.tokenDigest))
+        (registration.tokenDigest !== undefined && covered.has(registration.tokenDigest)) ||
+        // Educt fork: no push about a bot the device's person may not see.
+        !eductDeviceSeesNotice(deviceId, event)
       ) {
         return []
       }

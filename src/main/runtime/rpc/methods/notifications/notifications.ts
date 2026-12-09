@@ -10,6 +10,7 @@ import {
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from '../../../../../shared/rpc-contract/notifications/notifications-params'
+import { eductDeviceSeesNotice } from '../../../../educt/roles/educt-bot-lists'
 
 // Use a per-process counter so same-millisecond subscriptions cannot collide.
 let notificationsSubscriptionSeq = 0
@@ -55,11 +56,12 @@ export const NOTIFICATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: NotificationsSubscribeParams,
-    handler: async (params, { runtime, connectionId }, emit) => {
+    handler: async (params, { runtime, connectionId, pairedDeviceId }, emit) => {
       const shouldEmit = createNotificationStreamFilter(params?.includeDesktopSuppressed)
       await new Promise<void>((resolve) => {
         const unsubscribe = runtime.onNotificationDispatched((event) => {
-          if (shouldEmit(event)) {
+          // Educt fork: no notice about a bot the device's person may not see.
+          if (shouldEmit(event) && eductDeviceSeesNotice(pairedDeviceId, event)) {
             emit(event)
           }
         })

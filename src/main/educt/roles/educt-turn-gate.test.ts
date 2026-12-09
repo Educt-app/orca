@@ -146,7 +146,9 @@ describe('Educt turn rules', () => {
       'Só quem escreveu'
     )
     // Her own message waits for Bia's turn to end.
-    expect(await act('agentSession.queuedMessageSend', 'busy', 'q-ana')).toContain(OWN)
+    expect(await act('agentSession.queuedMessageSend', 'busy', 'q-ana')).toContain(
+      'A mensagem espera na fila'
+    )
     const all = (messageIds: string[]) =>
       eductTurnRefusal('agentSession.queuedMessagesSendAll', as('ana'), {
         envelope: { sessionId: 'idle' },
@@ -221,6 +223,7 @@ describe('Educt room stop', () => {
     const all = lines as unknown as BotGroupMessage[]
     setEductRoomPosts({
       get: () => group,
+      memberOf: () => null,
       operationMessage: () => null,
       message: () => null,
       // As the store reads them: the newest `limit` lines before `before`, oldest first.
@@ -263,6 +266,24 @@ describe('Educt room stop', () => {
     expect(await stop(server, 'ana', { botId: 'b2' })).toBeNull()
     expect(await stop(server, 'ana', { botId: 'b1' })).toContain('Só um admin')
     expect(await stop(server, 'ana', { botId: 'remote:e1:r1' })).toContain('Só um admin')
+  })
+
+  it("follows the stopped bots' approval policies", async () => {
+    // Bia's request is in flight on both bots.
+    const lines = [post(4, 'bia', { m1: false, m2: false })]
+    const both = await eductRolesServer(dir, true, {
+      b1: { approval: 'member' },
+      b2: { approval: 'member' }
+    })
+    serveChats({})
+    room(lines)
+    expect(await stop(both, 'ana')).toBeNull()
+    const strict = await eductRolesServer(dir, true, { b2: { approval: 'admin' } })
+    expect(await stop(strict, 'bia')).toContain('Nesta sala, só um admin')
+    expect(await stop(strict, 'bia', { botId: 'b2' })).toContain('Nesta sala, só um admin')
+    // A room with nothing in flight is anyone's to stop.
+    room([post(4, 'bia', { m1: true, m2: true })])
+    expect(await stop(strict, 'ana')).toBeNull()
   })
 
   it('reads a long room page by page, and remote asks on its newest lines alone', async () => {

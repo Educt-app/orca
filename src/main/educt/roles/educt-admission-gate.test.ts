@@ -9,6 +9,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { defineMethod } from '../../runtime/rpc/core'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { SHARE_BY_BOT } from '../../../shared/bots/bot-share-rpc-methods'
 import { eductAuditRows, resetEductAudit } from '../audit/educt-audit.test-fixture'
 import { eductRolesServer, serveChats } from './educt-roles.test-fixture'
 
@@ -79,5 +80,45 @@ describe('Educt checks in the dispatcher', () => {
     expect(eductAuditRows(dir).map(({ action, user_id }) => [action, user_id])).toEqual([
       ['terminal.create', 'bia']
     ])
+  })
+
+  it('leaves a hidden bot out of the bot list, and answers a request naming it as not found', async () => {
+    const { devices } = await eductRolesServer(dir, true, { secret: { others: 'none' } })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(),
+      methods: [
+        defineMethod({
+          name: 'bots.list',
+          permission: 'workspace',
+          share: 'not-shared',
+          params: null,
+          handler: async () => ({ bots: [{ id: 'secret' }, { id: 'open' }] })
+        }),
+        defineMethod({
+          name: 'bots.chats',
+          permission: 'workspace',
+          share: SHARE_BY_BOT,
+          params: z.object({ botId: z.string() }),
+          handler: async () => ({ chats: [] })
+        })
+      ]
+    })
+    const call = (who: string, name: string, params: unknown) =>
+      rpc.dispatch(
+        { id: 'r', authToken: '', method: name, params },
+        { pairedDeviceId: devices[who] }
+      )
+    expect(await call('bia', 'bots.list', undefined)).toMatchObject({
+      ok: true,
+      result: { bots: [{ id: 'open' }] }
+    })
+    expect(await call('adm', 'bots.list', undefined)).toMatchObject({
+      result: { bots: [{ id: 'secret' }, { id: 'open' }] }
+    })
+    expect(await call('bia', 'bots.chats', { botId: 'secret' })).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden', message: 'Bot não encontrado neste servidor.' }
+    })
+    expect(await call('bia', 'bots.chats', { botId: 'open' })).toMatchObject({ ok: true })
   })
 })

@@ -1,13 +1,19 @@
 // Educt fork: the checks every request upstream admitted takes before it runs: the caller's role
-// (educt-roles.ts), then what only a turn's own person may do (educt-turn-gate.ts), then the audit row.
+// (educt-roles.ts) and their reach on the bots it names (educt-bot-access.ts), then what only a
+// turn's own person may do (educt-turn-gate.ts), then the audit row.
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { resolveRpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
 import { eductAuditRequest } from '../audit/educt-audit-requests'
+import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
+import { eductBotRefusal } from './educt-bot-access'
 import { eductRoleRefusal } from './educt-roles'
 import { eductTurnRefusal } from './educt-turn-gate'
 
-type Admitted = { method: { name: string; permission?: RpcMethodPermission }; params: unknown }
+type Admitted = {
+  method: { name: string; permission?: RpcMethodPermission; share?: RpcMethodShare }
+  params: unknown
+}
 type Refused = { rejected: RpcResponse }
 
 function admittedPart(admission: Admitted | Refused): Admitted | null {
@@ -25,7 +31,9 @@ function check<R extends Admitted | Refused>(
   }
   const { method, params } = admitted
   const caller = resolveRpcCallerIdentity(transport)
-  const role = eductRoleRefusal(method.name, method.permission, caller, params)
+  const role =
+    eductRoleRefusal(method.name, method.permission, caller, params) ??
+    eductBotRefusal(method, caller, params)
   if (role) {
     return { rejected: refuse(role) }
   }

@@ -1,9 +1,11 @@
 // Educt fork: the rooms' posts as the running server stores them, for the audit and the role rules.
-import type { BotGroup, BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupMember, BotGroupMessage } from '../../../shared/bots/bot-group'
 
 export type EductRoomPosts = {
   /** The room's group; throws for one that isn't there. */
   get: (groupId: string) => BotGroup
+  /** The room whose current member owns a chat, and that member. */
+  memberOf: (sessionId: string) => { group: BotGroup; member: BotGroupMember } | null
   operationMessage: (operationId: string) => BotGroupMessage | null
   message: (id: string) => BotGroupMessage | null
   /** A room's newest `limit` lines older than `beforeSequence`, oldest first (a thread's, or the

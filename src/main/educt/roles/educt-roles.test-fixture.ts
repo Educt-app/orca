@@ -8,6 +8,7 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createEductDeviceRegistry } from '../users/educt-device-registry'
 import { writeEductUsers } from '../users/educt-test-server.test-fixture'
+import type { EductUsersFile } from '../users/educt-users-file'
 
 export const PEOPLE = [
   { id: 'adm', name: 'Admin', role: 'admin' as const },
@@ -19,14 +20,14 @@ export const PEOPLE = [
 const NOW = 1_893_456_000_000
 
 /** The server in `dir`; `on` false leaves educt-users.json out. `as(id)` is that person's device. */
-export async function eductRolesServer(dir: string, on = true) {
+export async function eductRolesServer(dir: string, on = true, bots?: EductUsersFile['bots']) {
   const registry = createEductDeviceRegistry(dir)
   const devices = Object.fromEntries(
     PEOPLE.map(({ id }) => [id, registry.addDevice(id, 'runtime').deviceId])
   )
   if (on) {
     const bound = Object.fromEntries(PEOPLE.map(({ id }) => [devices[id]!, id]))
-    writeEductUsers(dir, { users: PEOPLE, devices: bound })
+    writeEductUsers(dir, { users: PEOPLE, devices: bound, ...(bots ? { bots } : {}) })
     await registry.refreshUsers()
   }
   const as = (id: string) => ({ kind: 'paired-device' as const, deviceId: devices[id]! })

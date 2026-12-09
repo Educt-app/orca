@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 // Educt fork: manage the people in educt-users.json on the server (see EDUCT.md).
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { fail, userDataPath } from './educt-user-data.mjs'
+import {
+  DEVICES_FILENAME,
+  readUsers,
+  requireServerFolder,
+  writeEductUsers
+} from './educt-users-store.mjs'
 import {
   EDUCT_ROLES,
   eductBindingOf,
   eductParentsIn,
   eductUserOfDevice,
-  eductUsersPath,
-  parseEductUsers
+  eductUsersPath
 } from '../../../src/main/educt/users/educt-users-file.ts'
-
-const DEVICES_FILENAME = 'orca-devices.json'
 
 const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-data <pasta>]
 
@@ -37,47 +40,6 @@ function readDevices(dataPath) {
     return Array.isArray(rows) ? rows : []
   } catch {
     return fail(`${path} está ilegível ou corrompido. Confira o arquivo antes de continuar.`)
-  }
-}
-
-function readUsers(dataPath) {
-  const path = eductUsersPath(dataPath)
-  if (!existsSync(path)) {
-    return null
-  }
-  const parsed = parseEductUsers(readFileSync(path, 'utf8'))
-  if (typeof parsed === 'string') {
-    fail(`${path} está inválido (${parsed}). Corrija o arquivo à mão.`)
-  }
-  return parsed
-}
-
-// Checked with the server's own parser first: a file it rejects would refuse every device.
-// Atomic and owner-only: the server may read the file at any moment.
-function writeEductUsers(dataPath, file) {
-  const invalid = parseEductUsers(JSON.stringify(file))
-  if (typeof invalid === 'string') {
-    fail(`Nada foi gravado: ${invalid}.`)
-  }
-  const path = eductUsersPath(dataPath)
-  const temporary = `${path}.${process.pid}.tmp`
-  writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
-  renameSync(temporary, path)
-}
-
-// The server must be able to read what this writes: run as the user who owns its folder.
-function requireServerFolder(dataPath) {
-  const devicesPath = join(dataPath, DEVICES_FILENAME)
-  if (!existsSync(devicesPath)) {
-    fail(
-      `${dataPath} não tem ${DEVICES_FILENAME}: não é a pasta de dados de um servidor do Orca. Use --user-data.`
-    )
-  }
-  const owner = statSync(devicesPath).uid
-  if (typeof process.getuid === 'function' && process.getuid() !== owner) {
-    fail(
-      `Rode como o usuário dono do servidor (uid ${owner}), sem sudo: o servidor precisa ler o arquivo que este comando grava.`
-    )
   }
 }
 
@@ -243,6 +205,10 @@ function main() {
   file.users = file.users.filter((user) => user.id !== id)
   for (const deviceId of deviceIds) {
     delete file.devices[deviceId]
+  }
+  // The person leaves each bot's access list too (educt-bots.mjs).
+  for (const rules of Object.values(file.bots ?? {})) {
+    delete rules.access?.[id]
   }
   const parentsOf = eductParentsIn(readDevices(dataPath))
   const stillIn = deviceIds
