@@ -40,6 +40,7 @@ import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from '.
 import { readdGuard } from './bot-memory-readd-guard'
 
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
+import { eductTurnMemoryPerson } from '../educt/memory/educt-memory-authors'
 
 export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-note'
 
@@ -324,7 +325,9 @@ export function createBotTurnContext(
                 : {})
             })
             if (change) {
-              record.noted(entry.botId, { kind: 'chat', sessionId, source: by }, change)
+              // Educt fork: the person who asked for the turn (educt-memory-authors.ts).
+              const person = await eductTurnMemoryPerson(sessionId, turnId)
+              record.noted(entry.botId, { kind: 'chat', sessionId, source: by, ...person }, change)
             }
             record.noted(entry.botId, { kind: 'kept', sessionId }, tagged.kept)
             return tagged.text

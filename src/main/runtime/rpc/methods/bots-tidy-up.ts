@@ -11,6 +11,7 @@ import { tidyUpTurnedOff } from '../../../bots/bot-memory-tidy-up-failures'
 import { runtimeTidyUpRunner } from '../../../bots/bot-memory-tidy-up-runtime'
 import { botRunFailure } from '../../../bots/bot-run-failure-code'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { eductMemoryPersonOf } from '../../../educt/memory/educt-memory-authors'
 
 function botById(context: RpcContext, botId: string) {
   context.runtime.bots.assertEnabled()
@@ -92,7 +93,9 @@ export const BOT_TIDY_UP_METHODS = [
       const undone = await context.runtime.bots.memory.undo(
         bot.id,
         botHomeFolder(bot),
-        params.rowId
+        params.rowId,
+        // Educt fork: the person who asked (educt-memory-authors.ts).
+        eductMemoryPersonOf(context)
       )
       return { undone, tidyUp: botTidyUpView(context, bot.id) }
     }

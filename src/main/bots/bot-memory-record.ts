@@ -185,8 +185,15 @@ export function createBotMemoryRecord(
     },
     /** Puts back what history row `id` changed, leaving alone any fact a later change touched or
      *  that is gone; false when nothing was left to undo. */
-    undo: async (botId: string, folder: string, id: string): Promise<boolean> => {
-      const made = await change(botId, folder, { kind: 'undo', of: id }, async (file, record) => {
+    undo: async (
+      botId: string,
+      folder: string,
+      id: string,
+      // Educt fork: the person who asked, on the Undo's row (educt-memory-authors.ts).
+      asked: { person?: { id: string; name: string } } = {}
+    ): Promise<boolean> => {
+      const by: BotMemoryAuthor = { kind: 'undo', of: id, ...asked }
+      const made = await change(botId, folder, by, async (file, record) => {
         // Read on the bot's queue, so the changes queued ahead of this Undo count as later.
         const rows = await history.list(botId)
         const index = rows.findIndex((entry) => entry.id === id)

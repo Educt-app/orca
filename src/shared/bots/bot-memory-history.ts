@@ -9,18 +9,28 @@ const BotMemoryLineSchema = lazyZodSchema(() =>
   z.object({ line: z.string(), after: z.string().nullable() })
 )
 
+/** Educt fork: the person of the server's users who asked for the change (educt-memory-authors.ts). */
+const BotMemoryPersonSchema = lazyZodSchema(() =>
+  z.object({ id: z.string(), name: z.string() }).optional()
+)
+
 export const BotMemoryAuthorSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     /** A chat's turn wrote it; `source` is who outside spoke in that window, null the owner. */
-    z.object({ kind: z.literal('chat'), sessionId: z.string(), source: z.string().nullable() }),
+    z.object({
+      kind: z.literal('chat'),
+      sessionId: z.string(),
+      source: z.string().nullable(),
+      person: BotMemoryPersonSchema
+    }),
     /** Orca put back what a chat's write dropped. */
     z.object({ kind: z.literal('kept'), sessionId: z.string() }),
     /** The owner, in Settings. */
-    z.object({ kind: z.literal('owner') }),
+    z.object({ kind: z.literal('owner'), person: BotMemoryPersonSchema }),
     /** The bot's own Forget command, from one of its chats. */
     z.object({ kind: z.literal('bot'), sessionId: z.string() }),
     /** An Undo of row `of`. */
-    z.object({ kind: z.literal('undo'), of: z.string() }),
+    z.object({ kind: z.literal('undo'), of: z.string(), person: BotMemoryPersonSchema }),
     /** The bot's nightly Tidy-up. */
     z.object({ kind: z.literal('tidy-up') })
   ])
