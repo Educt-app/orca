@@ -9,12 +9,8 @@ import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from '../../runtime/rpc/methods/lazy-integration-rpc-method-groups'
 import { setEductAuditTarget } from '../audit/educt-audit'
 import { EDUCT_READER_METHODS } from './educt-reader-methods'
-import {
-  eductDropsTerminalFrame,
-  eductMayDriveTerminal,
-  eductQueueRule,
-  eductRoleRefusal
-} from './educt-roles'
+import { eductDropsTerminalFrame, eductMayDriveTerminal, eductRoleRefusal } from './educt-roles'
+import { eductQueueRule } from './educt-send-queue'
 import { eductRolesServer } from './educt-roles.test-fixture'
 
 let dir: string
@@ -152,14 +148,14 @@ describe('Educt roles', () => {
       working: () => working,
       activeTurnOpener: () => openedBy(person)
     })
-    const bia = eductQueueRule(as('bia')).eductQueue!
-    const ana = eductQueueRule(as('ana')).eductQueue!
+    const bia = eductQueueRule(as('bia'), 's1').eductQueue!
+    const ana = eductQueueRule(as('ana'), 's1').eductQueue!
     expect([bia(work(true, 'ana')), ana(work(true, 'ana'))]).toEqual([true, false])
     // A turn no person's message opened (an agent's) holds everyone's message in the queue.
     expect(ana(work(true, null))).toBe(true)
     // With no turn running the send starts one; marked to wait, it still never joins one that
     // starts while it is admitted.
     expect([bia(work(false, 'ana')), bia(null)]).toEqual([true, true])
-    expect(eductQueueRule({ kind: 'desktop' })).toEqual({})
+    expect(eductQueueRule({ kind: 'desktop' }, 's1')).toEqual({})
   })
 })

@@ -10,6 +10,7 @@ import {
 } from '../../../shared/bots/bot-group'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { eductRoomPosts, eductRoomRequester, type EductRoomPosts } from '../rooms/educt-room-store'
+import { eductBotPolicy } from './educt-bot-access'
 import { eductRoleUserOf } from './educt-roles'
 import { eductRunningTurnOwner } from './educt-turn-owner'
 
@@ -20,6 +21,7 @@ const MAX_LINES = 5000
 const REMOTE_ASK_LINES = 40
 
 const OTHERS = 'Só um admin pode parar trabalho de outra pessoa nesta sala.'
+const ADMIN_ONLY = 'Nesta sala, só um admin pode parar esse bot.'
 const UNKNOWN =
   'Não deu para conferir de quem é o trabalho desta sala; só um admin pode parar agora.'
 
@@ -96,20 +98,27 @@ export async function eductRoomStopRefusal(
     return null
   }
   const stopping = members.filter((member) => !botId || member.botId === botId)
+  // The stopped bots' approval policies: any member's call, an admin's, or who asked's.
+  const policies = stopping.map((member) => eductBotPolicy(member.botId).approval)
+  if (policies.length > 0 && policies.every((policy) => policy === 'member')) {
+    return null
+  }
   const lines = unansweredLines(posts, { groupId, threadId, botId }, stopping)
   if (lines === undefined) {
     return UNKNOWN
   }
-  if (lines.some((line) => eductRoomRequester(line) !== userId)) {
-    return OTHERS
+  const owners = await Promise.all(
+    stopping.map((member) => eductRunningTurnOwner(member.sessionId))
+  )
+  const running = owners.filter((owner) => owner !== null)
+  if (policies.includes('admin')) {
+    // A room with nothing in flight is anyone's to stop still.
+    return lines.length > 0 || running.length > 0 ? ADMIN_ONLY : null
   }
-  for (const member of stopping) {
-    const owner = await eductRunningTurnOwner(member.sessionId)
-    if (owner !== null && owner !== userId) {
-      return OTHERS
-    }
-  }
-  return null
+  return lines.some((line) => eductRoomRequester(line) !== userId) ||
+    running.some((owner) => owner !== userId)
+    ? OTHERS
+    : null
 }
 
 /** Asked again inside the room's own queue, where no post lands before the cut: throws a member's

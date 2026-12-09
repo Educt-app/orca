@@ -11,6 +11,7 @@ import { structuredAgentSessionStatusSubscriptionId } from './structured-agent-s
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
+import { eductListsSession } from '../../../../../educt/roles/educt-bot-lists'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -70,7 +71,8 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       const listed =
         teammate?.listed ??
         botShareScopedView(ctx)?.['agentSession.subscribeStatus'] ??
-        (() => true)
+        // Educt fork: no chat of a bot the device's person may not see.
+        eductListsSession(ctx.pairedDeviceId)
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),

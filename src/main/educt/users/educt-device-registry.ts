@@ -10,6 +10,7 @@ import {
   eductParentsIn,
   eductUserOfDevice,
   eductUsersPath,
+  type EductBotRules,
   type EductUser
 } from './educt-users-file'
 import { EductUsersReader, type EductUsersRuntimeState } from './educt-users-reader'
@@ -48,6 +49,12 @@ export class EductDeviceRegistry extends DeviceRegistry {
 
   usersOn(): boolean {
     return this.users.current().kind === 'on'
+  }
+
+  /** The rules educt-users.json sets for a bot; none while users are off or for a bot it skips. */
+  botRules(botId: string): EductBotRules | null {
+    const state = this.users.current()
+    return state.kind === 'on' ? (state.file.bots?.[botId] ?? null) : null
   }
 
   userOf(deviceId: string): EductUser | null {
@@ -119,4 +126,9 @@ export function eductUsersOnNow(): boolean {
 /** The person behind a paired device on the running server, or null when users are off. */
 export function eductUserOfPairedDevice(deviceId: string): EductUser | null {
   return activeRegistry?.userOf(deviceId) ?? null
+}
+
+/** The rules educt-users.json sets for a bot on the running server. */
+export function eductBotRulesNow(botId: string): EductBotRules | null {
+  return activeRegistry?.botRules(botId) ?? null
 }

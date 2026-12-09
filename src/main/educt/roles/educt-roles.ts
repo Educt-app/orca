@@ -3,12 +3,10 @@
 // change the server's accounts, settings and pairing, and the credentials and outside sharing of its
 // bots. A reader only looks. What a turn's own person decides (its approvals, its stop) is in
 // educt-turn-gate.ts.
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { TerminalStreamOpcode } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
 import { TEAMMATE_ACCOUNT_WIDE } from '../../bots/team-share/teammate-rules'
-import { eductStampedUser } from '../audit/educt-audit-asker'
 import { EDUCT_BOT_METHODS } from '../audit/educt-audit-bot-methods'
 import { eductUserOfPairedDevice, eductUsersOnNow } from '../users/educt-device-registry'
 import type { EductUser } from '../users/educt-users-file'
@@ -179,22 +177,4 @@ export function eductMayDriveTerminal(deviceId: string | undefined): boolean {
 /** A terminal view's frame the device may not send: keys or a size, from a reader. */
 export function eductDropsTerminalFrame(opcode: number, deviceId: string | undefined): boolean {
   return DRIVING_FRAMES.has(opcode) && !eductMayDriveTerminal(deviceId)
-}
-
-type RunningWork = { working(): boolean; activeTurnOpener(): AgentJournalRenderItem | null }
-
-/** For a person's send, asked as it is admitted: it joins the running turn only when that turn is one
- *  their own message opened. Otherwise it is marked to wait, which upstream's writer applies only if
- *  a turn runs when the send commits, so a turn that starts meanwhile never takes it either. */
-export function eductQueueRule(caller: RpcCallerIdentity | undefined): {
-  eductQueue?: (work: RunningWork | null | undefined) => boolean
-} {
-  const user = eductRoleUserOf(caller)
-  if (!user) {
-    return {}
-  }
-  return {
-    eductQueue: (work) =>
-      !(work?.working() === true && eductStampedUser(work.activeTurnOpener()) === user.id)
-  }
 }

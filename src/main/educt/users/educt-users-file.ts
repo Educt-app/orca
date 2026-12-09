@@ -6,9 +6,29 @@ export const EDUCT_USERS_FILENAME = 'educt-users.json'
 
 export type EductRole = 'admin' | 'member' | 'reader'
 export type EductUser = { id: string; name: string; role: EductRole }
-export type EductUsersFile = { users: EductUser[]; devices: Record<string, string> }
+/** A person's reach on one bot: none hides it, read only shows it, talk uses it (as their role lets). */
+export type EductBotLevel = 'none' | 'read' | 'talk'
+/** Who answers a bot's approvals and questions and stops its turns: who asked, any member, an admin. */
+export type EductBotApproval = 'requester' | 'member' | 'admin'
+/** A message sent while another person's turn runs: waits in the queue, or joins the turn. */
+export type EductBotBusy = 'queue' | 'steer'
+export type EductBotRules = {
+  access?: Record<string, EductBotLevel>
+  /** The level of everyone `access` doesn't name; `talk` when absent. */
+  others?: EductBotLevel
+  approval?: EductBotApproval
+  busy?: EductBotBusy
+}
+export type EductUsersFile = {
+  users: EductUser[]
+  devices: Record<string, string>
+  bots?: Record<string, EductBotRules>
+}
 
 export const EDUCT_ROLES: readonly EductRole[] = ['admin', 'member', 'reader']
+export const EDUCT_BOT_LEVELS: readonly EductBotLevel[] = ['none', 'read', 'talk']
+export const EDUCT_BOT_APPROVALS: readonly EductBotApproval[] = ['requester', 'member', 'admin']
+export const EDUCT_BOT_BUSY: readonly EductBotBusy[] = ['queue', 'steer']
 const USER_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const MAX_NAME_LENGTH = 80
 
@@ -41,6 +61,54 @@ function parseUser(value: unknown, index: number): EductUser | string {
   return { id, name: name.trim(), role }
 }
 
+function oneOf<T extends string>(choices: readonly T[], value: unknown): value is T {
+  return choices.some((choice) => choice === value)
+}
+
+/** One bot's rules, or why they cannot be used. */
+function parseBotRules(
+  botId: string,
+  value: unknown,
+  users: readonly EductUser[]
+): EductBotRules | string {
+  const at = `bots["${botId}"]`
+  if (!isRecord(value)) {
+    return `${at} is not an object`
+  }
+  const { access, others, approval, busy } = value
+  const rules: EductBotRules = {}
+  if (access !== undefined) {
+    if (!isRecord(access)) {
+      return `${at}.access is not an object`
+    }
+    rules.access = {}
+    for (const [userId, level] of Object.entries(access)) {
+      if (!users.some((user) => user.id === userId)) {
+        return `${at}.access names an unknown user "${userId}"`
+      }
+      if (!oneOf(EDUCT_BOT_LEVELS, level)) {
+        return `${at}.access["${userId}"] must be one of ${EDUCT_BOT_LEVELS.join(', ')}`
+      }
+      rules.access[userId] = level
+    }
+  }
+  if (others !== undefined && !oneOf(EDUCT_BOT_LEVELS, others)) {
+    return `${at}.others must be one of ${EDUCT_BOT_LEVELS.join(', ')}`
+  }
+  if (approval !== undefined && !oneOf(EDUCT_BOT_APPROVALS, approval)) {
+    return `${at}.approval must be one of ${EDUCT_BOT_APPROVALS.join(', ')}`
+  }
+  if (busy !== undefined && !oneOf(EDUCT_BOT_BUSY, busy)) {
+    return `${at}.busy must be one of ${EDUCT_BOT_BUSY.join(', ')}`
+  }
+  return {
+    ...rules,
+    ...(others === undefined ? {} : { others }),
+    ...(approval === undefined ? {} : { approval }),
+    ...(busy === undefined ? {} : { busy })
+  }
+}
+
 /** The parsed file, or why it cannot be used. */
 export function parseEductUsers(raw: string): EductUsersFile | string {
   let value: unknown
@@ -70,7 +138,21 @@ export function parseEductUsers(raw: string): EductUsersFile | string {
     }
     devices[deviceId] = userId
   }
-  return { users, devices }
+  if (value.bots === undefined) {
+    return { users, devices }
+  }
+  if (!isRecord(value.bots)) {
+    return '"bots" is not an object'
+  }
+  const bots: Record<string, EductBotRules> = {}
+  for (const [botId, entry] of Object.entries(value.bots)) {
+    const rules = parseBotRules(botId, entry, users)
+    if (typeof rules === 'string') {
+      return rules
+    }
+    bots[botId] = rules
+  }
+  return { users, devices, bots }
 }
 
 /** The fields of an orca-devices.json row that link it to the device it came from. */

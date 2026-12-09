@@ -25,6 +25,7 @@ import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
 import { eductAdmit } from '../../educt/roles/educt-admission-gate'
+import { eductFilterResult } from '../../educt/roles/educt-bot-lists'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -88,7 +89,9 @@ export class RpcDispatcher {
         await featureWait
       }
       options?.beforeInvoke?.()
-      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+      // Educt fork: a list leaves out the bots the caller's person may not see.
+      const result = await this.invokeUnary(admission, options)
+      return successResponse(request.id, meta, eductFilterResult(request.method, options, result))
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -148,7 +151,7 @@ export class RpcDispatcher {
     if (!isStreamingMethod(method)) {
       try {
         const result = await this.invokeUnary({ method, request, params, caller }, options)
-        reply(successResponse(request.id, meta, result))
+        reply(successResponse(request.id, meta, eductFilterResult(method.name, options, result)))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
       }
