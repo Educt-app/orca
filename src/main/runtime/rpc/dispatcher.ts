@@ -91,7 +91,7 @@ export class RpcDispatcher {
       options?.beforeInvoke?.()
       // Educt fork: the answer as the caller's person may see it (educt-results.ts).
       const result = await this.invokeUnary(admission, options)
-      return successResponse(request.id, meta, eductAfterResult(request.method, options, result))
+      return successResponse(request.id, meta, eductAfterResult(admission, options, result))
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -150,8 +150,9 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
-        const result = await this.invokeUnary({ method, request, params, caller }, options)
-        reply(successResponse(request.id, meta, eductAfterResult(method.name, options, result)))
+        const call = { method, request, params, caller }
+        const result = await this.invokeUnary(call, options)
+        reply(successResponse(request.id, meta, eductAfterResult(call, options, result)))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
       }

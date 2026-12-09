@@ -11,6 +11,9 @@ export const EDUCT_CHAT_OWNERS_FILENAME = 'educt-chat-owners.json'
 
 let owners = new Map<string, string>()
 let path: string | null = null
+/** False when the file was there but unreadable: it is left as it is for someone to fix, and new
+ *  owners stay in memory until then, never written over the owners it holds. */
+let writable = false
 let writes: Promise<void> = Promise.resolve()
 
 function parse(raw: string): Map<string, string> {
@@ -30,12 +33,17 @@ function parse(raw: string): Map<string, string> {
 export function loadEductChatOwners(userDataPath: string): void {
   path = join(userDataPath, EDUCT_CHAT_OWNERS_FILENAME)
   owners = new Map()
+  writable = false
   try {
     if (existsSync(path)) {
       owners = parse(readFileSync(path, 'utf8'))
     }
+    writable = true
   } catch (error) {
-    console.error('[educt] failed to read the private chats file; every chat is shared:', error)
+    console.error(
+      '[educt] the private chats file is unreadable: chats it names are shared, and it is not written over until fixed:',
+      error
+    )
   }
 }
 
@@ -51,6 +59,9 @@ export function eductRecordChatOwner(sessionId: string, userId: string): void {
     return
   }
   owners.set(chat, userId)
+  if (!writable) {
+    return
+  }
   const target = path
   const contents = `${JSON.stringify({ chats: Object.fromEntries(owners) }, null, 2)}\n`
   writes = writes
@@ -73,4 +84,5 @@ export function eductChatOwnersWritten(): Promise<void> {
 export function resetEductChatOwners(): void {
   owners = new Map()
   path = null
+  writable = false
 }

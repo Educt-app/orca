@@ -159,7 +159,8 @@ export function serveChats(chats: Record<string, EductTestChat>, failReads = fal
     }
   })
   const store = {
-    listConversations: () => Object.keys(chats).map((sessionId) => ({ sessionId }))
+    listConversations: () => Object.keys(chats).map((sessionId) => ({ sessionId })),
+    getConversation: (sessionId: string) => (sessionId in chats ? { sessionId } : null)
   }
   setStructuredAgentSessionHost(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rules reach only currentWork, journalReads, conversation and deps.store.listConversations.

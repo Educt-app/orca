@@ -166,9 +166,10 @@ O que fica de fora:
 
 ## Chats privados e salas
 
-- **Chat privado:** o chat que uma pessoa abre na casa de um bot (pelo app ou pelo `orca agent launch`) é dela. Só ela e o admin veem e mexem. O chat principal do bot e o chat que um agente ou uma automação abre continuam compartilhados com quem tem acesso ao bot.
-- O dono fica em `educt-chat-owners.json`, na pasta de dados, e é gravado antes de o chat existir, para nenhuma lista mostrar o chat a outra pessoa nem por um instante.
-- Para quem não é dono nem admin, o chat privado some das abas do workspace (lista e fluxo, antes das diferenças), da lista e da árvore de chats do bot, do status dos chats e dos avisos no app e no push. Um pedido que nomeia o chat volta "Chat não encontrado neste servidor.".
+- **Chat privado:** o chat novo que uma pessoa abre na casa de um bot, pelo app do desktop ou do celular, é dela. Só ela e o admin veem e mexem. O chat principal do bot e o chat que um agente ou uma automação abre (inclusive pelo CLI, que sempre se declara agente) continuam compartilhados com quem tem acesso ao bot. Um id que já é de um chat no servidor nunca vira privado, nem quando alguém manda criar de novo esse chat (o upstream aceita e reabre o chat existente).
+- O dono fica em `educt-chat-owners.json`, na pasta de dados, e é gravado antes de o chat existir, para nenhuma lista mostrar o chat a outra pessoa. A exceção é uma criação que chega antes de o servidor carregar os chats (logo depois de subir, antes de algum app listar as abas): ela é registrada quando o chat fica pronto, e nesse instante o chat pode aparecer para os outros.
+- Se o arquivo ficar ilegível, o servidor avisa no log, não grava por cima dele e guarda os donos novos só em memória. Os chats que o arquivo nomeia ficam compartilhados até alguém corrigi-lo.
+- Para quem não é dono nem admin, o chat privado some das abas do workspace (lista e fluxo, antes das diferenças), da lista, da árvore e da busca de chats do bot, dos chats que um reinício pode retomar, do status dos chats e dos avisos no app e no push. Um pedido que nomeia o chat (pelo id, pelo endereço `orca_session_id:` nos métodos `agent.*`, pela aba, ou como origem de um fork) volta "Chat não encontrado neste servidor.".
 - **Autor na sala:** o app oficial desenha todo post de pessoa como se fosse do próprio usuário. O servidor manda a sala para cada app com o post de outra pessoa começando pelo nome dela ("Ana: ..."). O texto guardado e o que o bot recebe não mudam.
 - **Quem cria sala:** qualquer membro. Participa quem tem acesso a todos os bots dela (seção Regras por bot); não há lista de convidados.
 - Fora do escopo: bots de outro computador nas salas e filtro do histórico por autor (o app oficial não tem tela para isso).

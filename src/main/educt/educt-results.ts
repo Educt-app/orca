@@ -1,12 +1,20 @@
 // Educt fork: an answer on its way to a paired device, as its person may see it (the bots and chats
-// they reach, who wrote each room post), and what an answer records (a private chat a launch opened).
+// they reach, who wrote each room post), and the private chat a create made once the chats were on.
 import { resolveRpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
-import { eductChatListFor, eductClaimOpenedChat, eductTabsFor } from './chats/educt-chat-privacy'
+import { eductChatListFor, eductClaimCreatedChat, eductTabsFor } from './chats/educt-chat-privacy'
 import { eductFilterResult } from './roles/educt-bot-lists'
 import { eductRoleUserOf } from './roles/educt-roles'
 import { eductRoomPageFor } from './rooms/educt-room-authors'
 
 type Transport = Parameters<typeof resolveRpcCallerIdentity>[0]
+
+/** Answers that list chats: a bot's list, tree and search, and the chats a restart can resume. */
+const CHAT_LISTS: ReadonlySet<string> = new Set([
+  'bots.chats',
+  'bots.chatTree',
+  'bots.chats.search',
+  'agentSession.restartResumable'
+])
 
 function fieldsOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? { ...value } : {}
@@ -28,18 +36,18 @@ function tabsFor(deviceId: string | undefined, result: unknown): unknown {
 }
 
 export function eductAfterResult(
-  methodName: string,
+  { method: { name: methodName }, params }: { method: { name: string }; params: unknown },
   transport: Transport,
   result: unknown
 ): unknown {
   const caller = resolveRpcCallerIdentity(transport)
+  eductClaimCreatedChat(methodName, caller, params, result)
   const deviceId = caller?.kind === 'paired-device' ? caller.deviceId : undefined
-  eductClaimOpenedChat(methodName, caller, result)
   const listed = eductFilterResult(methodName, transport, result)
   if (methodName === 'bots.groups.read') {
     return eductRoomPageFor(eductRoleUserOf(caller), listed)
   }
-  if (methodName === 'bots.chats' || methodName === 'bots.chatTree') {
+  if (CHAT_LISTS.has(methodName)) {
     return eductChatListFor(deviceId, listed)
   }
   return methodName.startsWith('session.tabs.') ? tabsFor(deviceId, listed) : listed

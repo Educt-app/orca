@@ -71,7 +71,7 @@ export function agentLaunchSurfaceFactory(
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
       // Educt fork: a person's chat in a bot's home is theirs before it opens.
-      eductClaimChatIn(context.caller, `id:${worktreeId}`, sessionId)
+      eductClaimChatIn(context.caller, `id:${worktreeId}`, sessionId, { fresh: !requested })
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
