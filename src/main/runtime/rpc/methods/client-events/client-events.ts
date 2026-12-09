@@ -33,6 +33,7 @@ import {
 import type { RpcContext } from '../../core'
 import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
 import { needsLegacyBotCounts } from '../bots-list-facts'
+import { eductHeardBy } from '../../../../educt/roles/educt-client-events'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&
@@ -74,7 +75,11 @@ export const CLIENT_EVENT_METHODS = [
         tracker?.dispose()
         return
       }
-      const deliver = tracker ? tracker.orderedClientEvents(emit) : emit
+      // Educt fork: only what the device's person may hear (educt-client-events.ts).
+      const deliver = eductHeardBy(
+        pairedDeviceId,
+        tracker ? tracker.orderedClientEvents(emit) : emit
+      )
       // The lists this caller's own tabs are: a teammate's in their agent's Home, else the host's.
       const tabLists = (list: string) =>
         callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)

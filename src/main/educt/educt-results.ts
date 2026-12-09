@@ -1,7 +1,9 @@
 // Educt fork: an answer on its way to a paired device, as its person may see it (the bots and chats
-// they reach, who wrote each room post), and the private chat a create made once the chats were on.
+// they reach, who wrote each room post, their own marks on the bots' items), and the private chat a
+// create made once the chats were on.
 import { resolveRpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 import { eductChatListFor, eductClaimCreatedChat, eductTabsFor } from './chats/educt-chat-privacy'
+import { eductBotsWithOwnMarks } from './items/educt-item-marks'
 import { eductFilterResult } from './roles/educt-bot-lists'
 import { eductRoleUserOf } from './roles/educt-roles'
 import { eductRoomPageFor } from './rooms/educt-room-authors'
@@ -15,6 +17,9 @@ const CHAT_LISTS: ReadonlySet<string> = new Set([
   'bots.chats.search',
   'agentSession.restartResumable'
 ])
+
+/** Answers that carry bots' records, and with them the item marks. */
+const BOT_RECORDS: ReadonlySet<string> = new Set(['bots.list', 'bots.create', 'bots.update'])
 
 function fieldsOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? { ...value } : {}
@@ -49,6 +54,9 @@ export function eductAfterResult(
   }
   if (CHAT_LISTS.has(methodName)) {
     return eductChatListFor(deviceId, listed)
+  }
+  if (BOT_RECORDS.has(methodName)) {
+    return eductBotsWithOwnMarks(caller, listed)
   }
   return methodName.startsWith('session.tabs.') ? tabsFor(deviceId, listed) : listed
 }

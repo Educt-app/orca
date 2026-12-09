@@ -38,7 +38,7 @@ export function eductBotLevel(user: EductUser, botId: string): EductBotLevel {
 }
 
 /** A room's bots: its members' and its threads' members'. */
-function roomBots(groupId: string): string[] {
+export function eductRoomBots(groupId: string): string[] {
   try {
     const group = eductRoomPosts()?.get(groupId)
     return group
@@ -67,7 +67,7 @@ export function eductBotsOfSession(sessionId: string): string[] {
     return [bot]
   }
   const room = roomMemberOf(sessionId)
-  return room ? roomBots(room.group.id) : []
+  return room ? eductRoomBots(room.group.id) : []
 }
 
 /** The bot a chat works for: the one whose home it opens in, or the room member it is. */
@@ -130,7 +130,7 @@ export function eductBotsNamed(
   if (method.name.startsWith('bots.groups.')) {
     // A room's bots, and the ones a create or an update puts in it.
     const groupId = text(fields.groupId)
-    add(groupId ? roomBots(groupId) : [])
+    add(groupId ? eductRoomBots(groupId) : [])
     add(Array.isArray(fields.botIds) ? fields.botIds.map(text) : [])
   }
   return [...named]
