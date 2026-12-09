@@ -115,11 +115,11 @@ Com os usuários ligados, cada pedido de um aparelho passa pelo papel da pessoa,
 
 Cada bot pode ter regras próprias na seção `bots` do `educt-users.json`. Bot sem regra segue só o papel de cada pessoa. As regras são três:
 
-| Regra      | Valores                            | Sem regra   | O que faz                                                                                                                                                                                           |
-| ---------- | ---------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access`   | por pessoa: `none`, `read`, `talk` | `talk`      | `none` esconde o bot da pessoa; `read` deixa só ver; `talk` deixa usar. `others` vale para quem não está listado. O admin alcança todo bot, e o leitor nunca passa de `read`                        |
-| `approval` | `requester`, `member`, `admin`     | `requester` | Quem aprova ou responde o agente, e quem para, volta, fecha ou apaga o turno em andamento: quem pediu o turno, qualquer membro ou só o admin. Sem turno rodando nem pergunta pendente, vale o papel |
-| `busy`     | `queue`, `steer`                   | `queue`     | Mensagem de uma pessoa durante o turno de outra: espera na fila ou entra no turno                                                                                                                   |
+| Regra      | Valores                            | Sem regra   | O que faz                                                                                                                                                                                                                                                                             |
+| ---------- | ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `access`   | por pessoa: `none`, `read`, `talk` | `talk`      | `none` esconde o bot da pessoa; `read` deixa só ver; `talk` deixa usar. `others` vale para quem não está listado. O admin alcança todo bot, e o leitor nunca passa de `read`                                                                                                          |
+| `approval` | `requester`, `member`, `admin`     | `requester` | Quem aprova, responde ou dispensa o agente, e quem para o turno em andamento: quem pediu o turno, qualquer membro ou só o admin. Sem turno rodando nem pergunta pendente, vale o papel. Voltar, trocar o agente ou as opções, fechar e apagar o chat seguem só com quem pediu o turno |
+| `busy`     | `queue`, `steer`                   | `queue`     | Mensagem de uma pessoa durante o turno de outra: espera na fila ou entra no turno                                                                                                                                                                                                     |
 
 ```json
 "bots": {
@@ -151,9 +151,9 @@ O id do bot sai de `orca bots list --json`, rodado no servidor. O `remove` do `e
 
 Onde vale:
 
-- Um pedido que nomeia o bot (pelo id, por um chat dele, pela pasta dele ou por uma sala em que ele está) é recusado com "Bot não encontrado neste servidor." para quem tem `none`, e só passa nos métodos de leitura para quem tem `read`.
+- Um pedido que nomeia o bot (pelo id ou pelo nome, por um chat dele, pela pasta dele, ou por uma sala em que ele está ou em que o pedido quer pô-lo) é recusado com "Bot não encontrado neste servidor." para quem tem `none`, e só passa nos métodos de leitura para quem tem `read`.
 - Uma sala vale pelos seus bots: quem não vê um deles não vê a sala, e quem só lê um deles só lê a sala.
-- A lista de bots, a lista de salas, o status dos chats, os avisos no app (inclusive os perdidos) e o push no celular saem sem os bots que a pessoa não vê.
+- A lista de bots (com as contagens, esperas e pedidos de outro computador de cada bot), a lista de salas, o status dos chats, os avisos no app (inclusive os perdidos) e o push no celular saem sem os bots que a pessoa não vê.
 - Na parada de sala, `approval` é o dos bots parados: com `member` em todos, qualquer membro para; com `admin` em algum, só o admin para quando há trabalho em andamento.
 
 O que fica de fora:

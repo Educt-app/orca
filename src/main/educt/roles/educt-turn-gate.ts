@@ -2,8 +2,8 @@
 // (educt-roles.ts) with the chat's journal read. Answering or dismissing an agent's approval or
 // question goes to the person of the turn that asked it. Stopping, rewinding, closing or deleting a
 // chat and switching its agent or its options go to the person of the turn running now; a chat with
-// no turn running is anyone's. A bot's `approval` rule can give these to any member or to an admin
-// alone instead (educt-bot-access.ts). A queued message is its writer's to change, move or send, and
+// no turn running is anyone's. A bot's `approval` rule can give answering and stopping to any member
+// or to an admin alone instead (educt-bot-access.ts). A queued message is its writer's to change, move or send, and
 // joins a running turn only of its writer's, unless the bot's `busy` rule lets it join anyone's.
 // What stops many chats at once (a workspace, a bot, a room) waits until no other person's turn runs
 // on the server. A turn no person is proven for (an agent's, an automation's, several people's) is
@@ -29,6 +29,8 @@ type TurnRule = {
   running?: true
   /** The queued messages that must be the caller's. */
   queued?: (params: Record<string, unknown>) => unknown[]
+  /** A decision for the turn (answer the agent, stop it): the bot's `approval` rule says whose. */
+  decides?: true
   /** What is refused, after "pode". */
   action: string
 }
@@ -38,23 +40,27 @@ const messageId = (params: Record<string, unknown>) => [params.messageId]
 
 const TURN_RULES: Readonly<Record<string, TurnRule>> = {
   'agentSession.respondToApproval': {
+    decides: true,
     sessionAt: 'envelope',
     item: itemId,
     action: 'aprovar o pedido do agente'
   },
   'agentSession.respondToQuestion': {
+    decides: true,
     sessionAt: 'envelope',
     item: itemId,
     action: 'responder a pergunta do agente'
   },
   // With `prompt` it dismisses one approval or question card; without, it stops the turn.
   'agentSession.cancel': {
+    decides: true,
     sessionAt: 'envelope',
     item: (params) => fieldsOf(params.prompt).itemId,
     running: true,
     action: 'parar o turno'
   },
   'agentSession.skipAsyncQuestions': {
+    decides: true,
     sessionAt: 'params',
     item: itemId,
     running: true,
@@ -165,12 +171,12 @@ async function turnRefusal(
       : `A mensagem espera na fila: o turno em andamento é de outra pessoa, e só ela ou um admin pode ${rule.action}.`
   }
   // Who decides for the bot's turns, by its approval policy: any member, an admin, or who asked.
-  if (policy.approval === 'member') {
+  if (rule.decides && policy.approval === 'member') {
     return null
   }
   const item = rule.item ? text(rule.item(params)) : undefined
   const running = rule.running ? await eductRunningTurnOwner(sessionId) : null
-  if (policy.approval === 'admin') {
+  if (rule.decides && policy.approval === 'admin') {
     // A chat with nothing to decide (no question named, no turn running) is anyone's still.
     return item || running !== null ? `Neste bot, só um admin pode ${rule.action}.` : null
   }

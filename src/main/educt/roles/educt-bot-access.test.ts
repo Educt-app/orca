@@ -19,6 +19,12 @@ let dir: string
 
 /** The fields a test request names its bot, chat, room or item by. */
 type RequestFields = {
+  bot?: string | { botId: string }
+  forBot?: string
+  botIds?: string[]
+  worktree?: string
+  workspaceId?: string
+  sessionId?: string
   botId?: string
   groupId?: string
   itemId?: string
@@ -46,6 +52,13 @@ beforeEach(() => {
     ofWorkspace: (key) => {
       const botId = key.startsWith('folder:home-') ? key.slice('folder:home-'.length) : null
       return botId ? { id: botId, name: botId } : null
+    },
+    // Each bot's name is its id capitalized: `Secret` is `secret`.
+    named: (selector) => {
+      const botId = selector.toLowerCase()
+      return ['secret', 'docs', 'strict', 'team', 'open'].includes(botId)
+        ? { id: botId, name: selector }
+        : null
     }
   })
   // A room `g1` with the secret bot and the open one, each in its own member chat.
@@ -128,6 +141,20 @@ describe('Educt access per bot', () => {
     ).toEqual(['open', 'secret'])
     expect(named('not-shared', 'bots.groups.send', { groupId: 'g1' })).toEqual(['open', 'secret'])
     expect(named('not-shared', 'terminal.list', {})).toEqual([])
+    // By name or a field that names a bot, a home in any spelling, a roster a room would take.
+    expect(named('not-shared', 'bots.chats.open', { bot: 'Secret' })).toEqual(['secret'])
+    expect(named('not-shared', 'bots.items.add', { forBot: 'Docs' })).toEqual(['docs'])
+    expect(named('not-shared', 'automation.create', { bot: { botId: 'team' } })).toEqual(['team'])
+    expect(named('not-shared', 'files.read', { worktree: 'id:folder:home-secret' })).toEqual([
+      'secret'
+    ])
+    expect(
+      named('not-shared', 'agentSession.sleepWorkspace', { workspaceId: 'folder:home-docs' })
+    ).toEqual(['docs'])
+    expect(named('not-shared', 'bots.groups.create', { botIds: ['secret', 'open'] })).toEqual([
+      'open',
+      'secret'
+    ])
   })
 
   it('hides a bot from who may not see it, and keeps it read-only for who only reads', async () => {
@@ -160,6 +187,20 @@ describe('Educt access per bot', () => {
     })
     expect(eductFilterResult('bots.list', { pairedDeviceId: devices.ana }, listed)).toEqual(listed)
     expect(eductFilterResult('bots.list', undefined, listed)).toEqual(listed)
+    const facts = {
+      bots: [{ id: 'open' }],
+      needsYou: { secret: 2, open: 1 },
+      needsYouOthersLast: { secret: 1 },
+      waits: { secret: [{ label: 'deploy' }], open: [] },
+      pairedServerAskBotIds: ['secret', 'open']
+    }
+    expect(eductFilterResult('bots.list', bia, facts)).toEqual({
+      bots: [{ id: 'open' }],
+      needsYou: { open: 1 },
+      needsYouOthersLast: {},
+      waits: { open: [] },
+      pairedServerAskBotIds: ['open']
+    })
     const rooms = {
       groups: [
         { id: 'g1', members: [{ botId: 'secret' }] },
@@ -217,6 +258,11 @@ describe('Educt access per bot', () => {
       await turn('bia', 'agentSession.queuedMessageSend', 'chat-team', { messageId: 'q-bia' })
     ).toBeNull()
     expect(eductQueueRule(as('bia'), 'chat-team')).toEqual({})
+    // The approval rule is for answers and stops: deleting or rewinding stays with who asked.
+    expect(
+      await eductTurnRefusal('agentSession.delete', as('bia'), { sessionId: 'chat-team' })
+    ).toContain('Só quem pediu o turno')
+    expect(await turn('bia', 'agentSession.rewind', 'chat-team')).toContain('Só quem pediu o turno')
     expect(eductQueueRule(as('bia'), 'chat-strict').eductQueue).toBeDefined()
     // Only an admin decides for the strict bot's: not even who asked.
     expect(await turn('ana', 'agentSession.cancel', 'chat-strict')).toContain(
@@ -226,5 +272,7 @@ describe('Educt access per bot', () => {
       await turn('ana', 'agentSession.respondToApproval', 'chat-strict', { itemId: 'ask' })
     ).toContain('Neste bot, só um admin')
     expect(turn('adm', 'agentSession.cancel', 'chat-strict')).toBeNull()
+    // Rewinding is no decision for the turn: who asked still may, under any approval rule.
+    expect(await turn('ana', 'agentSession.rewind', 'chat-strict')).toBeNull()
   })
 })

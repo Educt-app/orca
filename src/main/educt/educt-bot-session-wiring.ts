@@ -9,7 +9,7 @@ import { eductWithAuthorLine } from './users/educt-author'
 
 export const eductBotMentions = eductWithAuthorLine
 
-/** Gives the audit the host's bots, by id, by the chat a session is and by their homes. */
+/** Gives the audit the host's bots, by id, by the chat a session is, by their homes and by name. */
 export function eductWireBots(
   botById: (botId: string) => Bot | undefined,
   bots: () => readonly Bot[]
@@ -17,7 +17,11 @@ export function eductWireBots(
   setEductAuditBots({
     name: (botId) => botById(botId)?.name ?? null,
     ofSession: (sessionId) => botOfSession({ list: () => [...bots()] }, sessionId),
-    ofWorkspace: (workspaceKey) => botOfHomeWorkspace(bots(), workspaceKey)
+    ofWorkspace: (workspaceKey) => botOfHomeWorkspace(bots(), workspaceKey),
+    named: (selector) =>
+      bots().find((bot) => bot.id === selector) ??
+      bots().find((bot) => bot.name.toLowerCase() === selector.toLowerCase()) ??
+      null
   })
 }
 

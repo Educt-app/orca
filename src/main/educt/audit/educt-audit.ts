@@ -18,6 +18,8 @@ export type EductAuditBots = {
   ofSession: (sessionId: string) => { id: string; name: string } | null
   /** The bot whose home a workspace key (`folder:<id>`) is: a chat not created yet has no session. */
   ofWorkspace: (workspaceKey: string) => { id: string; name: string } | null
+  /** The bot a request names by its id or its name (any case), as upstream's `botNamed` reads it. */
+  named?: (selector: string) => { id: string; name: string } | null
 }
 
 let bots: EductAuditBots | null = null
@@ -112,4 +114,13 @@ function report(problem: string): void {
   console.error(
     `[educt] failed to write the audit log; the action went ahead unrecorded: ${problem}`
   )
+}
+
+/** The bot a request names by its id or its name; null when none has it. */
+export function eductNamedBot(selector: string): { id: string; name: string } | null {
+  try {
+    return bots?.named?.(selector) ?? null
+  } catch {
+    return null
+  }
 }

@@ -4,7 +4,7 @@
 // leave it out. `read` only shows it. An admin reaches every bot; a reader never talks.
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
-import { eductAuditBot } from '../audit/educt-audit'
+import { eductAuditBot, eductNamedBot } from '../audit/educt-audit'
 import { eductRoomPosts } from '../rooms/educt-room-store'
 import { eductBotRulesNow } from '../users/educt-device-registry'
 import type {
@@ -51,19 +51,40 @@ function roomBots(groupId: string): string[] {
   }
 }
 
+/** The room member that owns a chat; a store that can't answer names none. */
+function roomMemberOf(sessionId: string) {
+  try {
+    return eductRoomPosts()?.memberOf(sessionId) ?? null
+  } catch {
+    return null
+  }
+}
+
 /** A chat's bots: the bot whose home it opens in, or every bot of the room it serves. */
 export function eductBotsOfSession(sessionId: string): string[] {
   const bot = eductAuditBot(null, sessionId)?.id
   if (bot) {
     return [bot]
   }
-  const room = eductRoomPosts()?.memberOf(sessionId)
+  const room = roomMemberOf(sessionId)
   return room ? roomBots(room.group.id) : []
 }
 
 /** The bot a chat works for: the one whose home it opens in, or the room member it is. */
 export function eductBotOfSession(sessionId: string): string | undefined {
-  return eductAuditBot(null, sessionId)?.id ?? eductRoomPosts()?.memberOf(sessionId)?.member.botId
+  return eductAuditBot(null, sessionId)?.id ?? roomMemberOf(sessionId)?.member.botId
+}
+
+/** The bot whose home a workspace selector names: `folder:<id>`, or `id:folder:<id>`. */
+function homeBot(selector: string | undefined): string | undefined {
+  const key = selector?.startsWith('id:') ? selector.slice('id:'.length) : selector
+  return key ? eductAuditBot(null, null, key)?.id : undefined
+}
+
+/** A bot a field names: by id or name, or as `{ botId }` (an automation's bot). */
+function botField(value: unknown): string | undefined {
+  const selector = text(value) ?? text(fieldsOf(value).botId)
+  return selector ? (eductNamedBot(selector)?.id ?? selector) : undefined
 }
 
 /** A bot's policies: who decides for its turns (approvals, answers, stops) and where a message sent
@@ -93,17 +114,22 @@ export function eductBotsNamed(
       const sessionId = share.sessionId(params)
       add(sessionId ? eductBotsOfSession(sessionId) : [])
     } else if (share.kind === 'bot-folder') {
-      const worktree = share.read(params)?.worktree
-      add([worktree ? eductAuditBot(null, null, worktree)?.id : undefined])
+      add([homeBot(share.read(params)?.worktree)])
     }
   }
-  add([text(fields.botId)])
+  // A bot by id or name (`bot`, `forBot`), and a bot's home as the workspace a call works in.
+  add([text(fields.botId), botField(fields.bot), botField(fields.forBot)])
+  add(
+    [text(fields.worktree), text(fields.workspaceId), text(fields.folderWorkspaceId)].map(homeBot)
+  )
   for (const sessionId of [text(fields.sessionId), text(fieldsOf(fields.envelope).sessionId)]) {
     add(sessionId ? eductBotsOfSession(sessionId) : [])
   }
-  const groupId = text(fields.groupId)
-  if (method.name.startsWith('bots.groups.') && groupId) {
-    add(roomBots(groupId))
+  if (method.name.startsWith('bots.groups.')) {
+    // A room's bots, and the ones a create or an update puts in it.
+    const groupId = text(fields.groupId)
+    add(groupId ? roomBots(groupId) : [])
+    add(Array.isArray(fields.botIds) ? fields.botIds.map(text) : [])
   }
   return [...named]
 }

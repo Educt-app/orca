@@ -16,7 +16,7 @@ const USAGE = `Uso: node config/scripts/educt/educt-bots.mjs <comando> [--user-d
   access <botId> <id> <nível>      o acesso de uma pessoa ao bot (${EDUCT_BOT_LEVELS.join(', ')});
                                    "padrao" tira a pessoa da lista
   others <botId> <nível>           o acesso de quem não está na lista (sem regra: talk)
-  approval <botId> <política>      quem aprova, responde e para os turnos do bot
+  approval <botId> <política>      quem aprova, responde e para o turno em andamento
                                    (${EDUCT_BOT_APPROVALS.join(', ')}; sem regra: requester)
   busy <botId> <política>          mensagem durante o turno de outra pessoa
                                    (${EDUCT_BOT_BUSY.join(', ')}; sem regra: queue)
