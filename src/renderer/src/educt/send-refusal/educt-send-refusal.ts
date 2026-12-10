@@ -1,6 +1,4 @@
-// Educt fork: a chat message the server refused at admission (`forbidden`: the fork's roles and bot
-// rules, or a token's scope) wrote nothing, so it goes back to the composer with the server's reason.
-// Upstream counts `forbidden` as "may have been sent" and keeps the bubble until a reload.
+// Educt fork: a send refused at admission (`forbidden`) wrote nothing, so it goes back with the reason.
 import type { AgentSessionWriteNoticePart } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 

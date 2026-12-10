@@ -260,11 +260,12 @@ O app oficial e o do celular continuam como estão. Estas telas existem só no O
 - **Quem é o aparelho:** o app pergunta a cada servidor dos bots quem é a pessoa daquele aparelho (`bots.educt.me`), quando a seção Bots está na tela. A janela do próprio servidor, um aparelho sem pessoa, um servidor com usuários desligados e o Orca oficial respondem ninguém, e aí as telas ficam como no upstream.
 - **"Você":** a mensagem que a própria pessoa digitou não ganha a etiqueta "From <nome>", e a ação dela na Atividade aparece como "Você". A de outra pessoa continua com o nome.
 - **Autor na sala:** o post de outra pessoa aparece com a etiqueta do nome dela, como uma mensagem de chat, sem o "Ana: " que o servidor põe no texto para os outros apps.
-- **Filtro por autor:** um botão no cabeçalho do chat e no topo da sala, que só aparece quando há dois ou mais autores. A janela do próprio servidor conta como o autor "Servidor". No chat, o filtro mostra o turno inteiro de quem foi escolhido: a mensagem e o que o agente fez por ela. Na sala, mostra os posts da pessoa com as respostas dos bots. A escolha é da janela e vale por chat ou sala.
+- **Filtro por autor:** um botão no cabeçalho do chat e no topo da sala, que só aparece quando há dois ou mais autores. A janela do próprio servidor conta como o autor "Servidor". Mensagem de agente, de conector e de item não conta como autor. No chat, o filtro mostra o turno inteiro de quem foi escolhido (a mensagem e o que o agente fez por ela) e os avisos que não são de turno. Na sala, mostra os posts da pessoa com as falas dos bots que eles puxaram. A escolha é da janela e vale por chat ou sala; dentro de um subagente, o filtro não vale.
 - **Recusa do servidor:** a mensagem de chat que o servidor recusa (por papel ou regra do bot) volta para o campo de texto com o motivo. O app oficial deixa o balão na tela até recarregar.
 - **Limites:**
   - O histórico da memória mostra o nome para todos, inclusive para a própria pessoa ("Chat “X” · from Ana"), porque é o servidor que escreve essa linha (seção Memória do bot).
   - Se o admin mudar a pessoa de um aparelho, o app só fica sabendo quando é aberto de novo.
+  - O app junta as contas da pessoa de todos os servidores pareados. Se dois servidores do fork usarem o mesmo id de usuário para pessoas diferentes, a outra pessoa aparece como "Você".
   - O filtro do chat vale para o histórico já carregado. O mais antigo aparece conforme a rolagem carrega.
 
 ## Auditoria

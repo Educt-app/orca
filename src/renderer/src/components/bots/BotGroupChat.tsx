@@ -46,6 +46,7 @@ import {
 } from '../native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 import { eductRoomPostRow } from '@/educt/people/educt-room-post'
+import { useEductMyAccounts } from '@/educt/people/educt-me'
 import { useEductRoomAuthorPosts } from '@/educt/author-filter/educt-author-filter'
 import { EductAuthorFilter } from '@/educt/author-filter/EductAuthorFilter'
 
@@ -160,6 +161,7 @@ export function BotGroupChat({
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
   const [rows] = useState(() => new BotGroupTranscriptRows())
   const shownPosts = useEductRoomAuthorPosts(roomId, messages)
+  const mine = useEductMyAccounts()
   const ownerRows = useMemo(
     () =>
       new Map(
@@ -171,7 +173,7 @@ export function BotGroupChat({
                   {
                     id: message.id,
                     role: 'user',
-                    ...eductRoomPostRow(message),
+                    ...eductRoomPostRow(message, mine),
                     timestamp: message.createdAt,
                     source: 'transcript',
                     ...(message.automationRun ? { automationRun: message.automationRun } : {})
@@ -181,7 +183,7 @@ export function BotGroupChat({
             : []
         )
       ),
-    [messages]
+    [messages, mine]
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)

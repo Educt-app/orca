@@ -1,6 +1,4 @@
-// Educt fork: a chat's or a room's history filtered by who wrote it, from the server's stamp on each
-// message and post. A chat keeps whole turns: the person's message and what the agent did for it. The
-// pick is this window's, per chat or room, and nothing is filtered until one is made.
+// Educt fork: a chat's or a room's history filtered by who wrote it; the pick is this window's.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { BotGroupMessage } from '../../../../shared/bots/bot-group-schema'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
@@ -17,6 +15,7 @@ type ChatRows = {
   turnKeys: readonly (string | undefined)[]
   structureMessages: readonly NativeChatMessage[] | undefined
 }
+type RoomPost = Pick<BotGroupMessage, 'id' | 'author' | 'rootRequestId'>
 
 const EMPTY: EductAuthorScope = { pick: null, authors: [] }
 const scopes = new Map<string, EductAuthorScope>()
@@ -56,6 +55,15 @@ export function useEductAuthorScope(scope: string | null | undefined): EductAuth
   return useSyncExternalStore(subscribe, () => (scope ? (scopes.get(scope) ?? EMPTY) : EMPTY))
 }
 
+/** The pick while its author is still there; a stale pick filters nothing. */
+function useLivePick(
+  scope: string | null | undefined,
+  authors: readonly EductAuthor[]
+): string | null {
+  const { pick } = useEductAuthorScope(scope)
+  return pick !== null && authors.some((author) => author.key === pick) ? pick : null
+}
+
 function distinct(authors: readonly (EductAuthor | null)[]): EductAuthor[] {
   const seen = new Map<string, EductAuthor>()
   authors.forEach((author) => {
@@ -66,8 +74,12 @@ function distinct(authors: readonly (EductAuthor | null)[]): EductAuthor[] {
   return [...seen.values()]
 }
 
-function chatAuthorOf(message: NativeChatMessage): EductAuthor | null {
-  if (message.role !== 'user') {
+/** A person's message that opens a turn; an agent's, a connector's or an item's is no one's. */
+function chatAuthorOf(message: NativeChatMessage, turnKey: string | undefined): EductAuthor | null {
+  if (message.role !== 'user' || turnKey === undefined || message.from || message.asker) {
+    return null
+  }
+  if (message.itemOwner) {
     return null
   }
   const { typist } = message
@@ -76,7 +88,13 @@ function chatAuthorOf(message: NativeChatMessage): EductAuthor | null {
     : { key: EDUCT_SERVER_AUTHOR, name: null }
 }
 
-/** `rows` with only the turns `pick` opened; as given when its lists don't line up. */
+function chatAuthorsOf(rows: ChatRows): EductAuthor[] {
+  const opened = rows.structureMessages ?? rows.messages
+  return distinct(opened.map((message, index) => chatAuthorOf(message, rows.turnKeys[index])))
+}
+
+/** `rows` with only the turns `pick` opened, and the rows of no turn (notices, a send on its way);
+ *  as given when its lists don't line up. */
 export function eductChatRowsBy<R extends ChatRows>(rows: R, pick: string): R {
   const { messages, turnKeys, structureMessages } = rows
   const opened = structureMessages ?? messages
@@ -86,13 +104,13 @@ export function eductChatRowsBy<R extends ChatRows>(rows: R, pick: string): R {
   const kept = new Set<string>()
   opened.forEach((message, index) => {
     const key = turnKeys[index]
-    if (key !== undefined && chatAuthorOf(message)?.key === pick) {
+    if (key !== undefined && chatAuthorOf(message, key)?.key === pick) {
       kept.add(key)
     }
   })
   const keep = (_row: unknown, index: number): boolean => {
     const key = turnKeys[index]
-    return key !== undefined && kept.has(key)
+    return key === undefined || kept.has(key)
   }
   return {
     ...rows,
@@ -107,11 +125,8 @@ export function useEductChatAuthorRows<R extends ChatRows>(
   scope: string | null | undefined,
   rows: R
 ): R {
-  const { pick } = useEductAuthorScope(scope)
-  const authors = useMemo(
-    () => distinct((rows.structureMessages ?? rows.messages).map(chatAuthorOf)),
-    [rows]
-  )
+  const authors = useMemo(() => chatAuthorsOf(rows), [rows])
+  const pick = useLivePick(scope, authors)
   useEffect(() => {
     if (scope) {
       publishAuthors(scope, authors)
@@ -130,22 +145,21 @@ function roomAuthorOf(post: Pick<BotGroupMessage, 'author'>): EductAuthor | null
     : { key: EDUCT_SERVER_AUTHOR, name: null }
 }
 
-/** A room's posts filtered by its pick (a post keeps its bots' turns), its authors told to the button. */
-export function useEductRoomAuthorPosts<P extends Pick<BotGroupMessage, 'author'>>(
+/** The picked author's posts, and every bot line their posts started (hand-offs, mail turns). */
+export function eductRoomPostsBy<P extends RoomPost>(posts: readonly P[], pick: string): P[] {
+  const kept = new Set(posts.filter((post) => roomAuthorOf(post)?.key === pick).map(({ id }) => id))
+  return posts.filter((post) => kept.has(post.id) || kept.has(post.rootRequestId ?? ''))
+}
+
+/** A room's posts filtered by its pick, with its authors told to the filter's button. */
+export function useEductRoomAuthorPosts<P extends RoomPost>(
   scope: string,
   posts: readonly P[]
 ): readonly P[] {
-  const { pick } = useEductAuthorScope(scope)
   const authors = useMemo(() => distinct(posts.map(roomAuthorOf)), [posts])
+  const pick = useLivePick(scope, authors)
   useEffect(() => {
     publishAuthors(scope, authors)
   }, [scope, authors])
-  return useMemo(
-    () => (pick ? posts.filter((post) => roomAuthorOf(post)?.key === pick) : posts),
-    [posts, pick]
-  )
-}
-
-export function resetEductAuthorFiltersForTests(): void {
-  scopes.clear()
+  return useMemo(() => (pick ? eductRoomPostsBy(posts, pick) : posts), [posts, pick])
 }

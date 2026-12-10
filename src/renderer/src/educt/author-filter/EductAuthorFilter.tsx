@@ -1,5 +1,4 @@
-// Educt fork: the author filter's button and menu, on a chat's header and at the top of a room. It
-// shows only where two or more authors wrote (the server's own window counts as one author).
+// Educt fork: the author filter's menu; shown only where two or more authors wrote.
 import { Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {

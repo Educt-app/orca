@@ -1,7 +1,4 @@
-// Educt fork: who this app is to each bot host's users (`bots.educt.me`), asked once per host while
-// the Bots section shows it. A host without the method (the official Orca) is no one for good; one
-// that didn't answer is asked again on the next render. The person's account on each host
-// (`educt:<id>`) is how the screens tell their own messages, posts and Activity from other people's.
+// Educt fork: this app's person on each bot host (`bots.educt.me`), so screens can tell "yours" apart.
 import { useEffect, useSyncExternalStore } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -16,8 +13,17 @@ export const EDUCT_ACCOUNT_PREFIX = 'educt:'
 
 export type EductMe = { id: string; name: string; role: string; accountId: string }
 
+// Answers that won't change: the method is missing (the official Orca) or refused (no person).
+const FINAL_REFUSALS: ReadonlySet<string> = new Set([
+  'method_not_found',
+  'forbidden',
+  'unauthorized'
+])
+const RETRY_MS = 60_000
+
 const known = new Map<ExecutionHostId, EductMe | null>()
 const asking = new Set<ExecutionHostId>()
+const retryAt = new Map<ExecutionHostId, number>()
 const listeners = new Set<() => void>()
 let accounts: ReadonlySet<string> = new Set()
 
@@ -29,7 +35,7 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value ? value : null
 }
 
-function meOf(answer: unknown): EductMe | null {
+export function eductMeOf(answer: unknown): EductMe | null {
   const me = fieldsOf(fieldsOf(answer).me)
   const [id, name, role, accountId] = [me.id, me.name, me.role, me.accountId].map(text)
   return id && name && role && accountId ? { id, name, role, accountId } : null
@@ -47,20 +53,34 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
+/** Whether a failed ask is final (no one there) rather than worth asking again later. */
+export function eductMeRefusedForGood(error: unknown): boolean {
+  return error instanceof RuntimeRpcCallError && FINAL_REFUSALS.has(error.code)
+}
+
+function keep(hostId: ExecutionHostId, me: EductMe | null): void {
+  const before = known.get(hostId)
+  known.set(hostId, me)
+  if (before?.accountId !== me?.accountId) {
+    publish()
+  }
+}
+
 async function ask(hostId: ExecutionHostId): Promise<void> {
-  if (known.has(hostId) || asking.has(hostId)) {
+  if (known.has(hostId) || asking.has(hostId) || (retryAt.get(hostId) ?? 0) > Date.now()) {
     return
   }
   asking.add(hostId)
   try {
-    known.set(hostId, meOf(await callRuntimeRpc<unknown>(botHostTarget(hostId), 'bots.educt.me')))
+    keep(hostId, eductMeOf(await callRuntimeRpc<unknown>(botHostTarget(hostId), 'bots.educt.me')))
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      known.set(hostId, null)
+    if (eductMeRefusedForGood(error)) {
+      keep(hostId, null)
+    } else {
+      retryAt.set(hostId, Date.now() + RETRY_MS)
     }
   } finally {
     asking.delete(hostId)
-    publish()
   }
 }
 
@@ -71,7 +91,7 @@ export function useEductMeOn(hostIds: readonly ExecutionHostId[]): void {
   }, [hostIds])
 }
 
-/** This app's accounts among the users of the hosts it was told about. */
+/** This app's accounts on all the hosts asked (one set: the same id on two servers is one person). */
 export function useEductMyAccounts(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, () => accounts)
 }
@@ -91,10 +111,4 @@ export function useEductViewerAccount(
   const mine = useEductMyAccounts()
   const person = actor?.kind === 'owner' ? actor.person : undefined
   return person && mine.has(person.accountId) ? person.accountId : cloud
-}
-
-export function resetEductMeForTests(): void {
-  known.clear()
-  asking.clear()
-  publish()
 }

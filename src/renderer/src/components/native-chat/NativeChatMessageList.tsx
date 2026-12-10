@@ -124,7 +124,10 @@ export function NativeChatMessageList({
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
   const { liveTurnKey } = turnRows
   // Educt fork: the turns of the author picked in the header's filter.
-  const shown = useEductChatAuthorRows(session.sessionId, useNativeChatShownRows(turnRows))
+  const shown = useEductChatAuthorRows(
+    subagentId === null ? session.sessionId : null,
+    useNativeChatShownRows(turnRows)
+  )
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
   const showTurnDiffs = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))

@@ -1,14 +1,15 @@
-// Educt fork: a person's post in a room as the Educt app draws it. The server puts "Ana: " before
-// another person's post for apps that can't name an author (educt-room-authors.ts); this app takes it
-// out and tags the post with the person instead, as a chat message typed by them. The viewer's own
-// post comes without the prefix, and its tag is hidden as theirs (`useEductOtherTypist`).
+// Educt fork: another person's room post tagged with them instead of the server's "Ana: " prefix.
 import type { BotGroupMessage } from '../../../../shared/bots/bot-group-schema'
 import { botGroupOwnerMessageBlocks } from '../../../../shared/bots/bot-group-schema'
 import type { PersonTypist } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import { EDUCT_ACCOUNT_PREFIX } from './educt-me'
 
-export function eductRoomPostRow(post: Pick<BotGroupMessage, 'author' | 'text' | 'images'>): {
+/** `mine`: this app's accounts; the server leaves their own posts unprefixed. */
+export function eductRoomPostRow(
+  post: Pick<BotGroupMessage, 'author' | 'text' | 'images'>,
+  mine: ReadonlySet<string>
+): {
   blocks: NativeChatBlock[]
   typist?: PersonTypist
 } {
@@ -16,10 +17,13 @@ export function eductRoomPostRow(post: Pick<BotGroupMessage, 'author' | 'text' |
   if (!person) {
     return { blocks: botGroupOwnerMessageBlocks(post) }
   }
+  const accountId = `${EDUCT_ACCOUNT_PREFIX}${person.id}`
   const prefix = `${person.name}: `
-  const text = post.text.startsWith(prefix) ? post.text.slice(prefix.length) : post.text
+  const prefixed = !mine.has(accountId) && post.text.startsWith(prefix)
   return {
-    blocks: botGroupOwnerMessageBlocks({ ...post, text }),
-    typist: { name: person.name, accountId: `${EDUCT_ACCOUNT_PREFIX}${person.id}`, own: false }
+    blocks: botGroupOwnerMessageBlocks(
+      prefixed ? { ...post, text: post.text.slice(prefix.length) } : post
+    ),
+    typist: { name: person.name, accountId, own: false }
   }
 }
