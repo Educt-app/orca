@@ -33744,6 +33744,12 @@
     }
   },
   "educt": {
+    "authorFilter": {
+      "everyone": "Everyone",
+      "label": "Filter by author",
+      "server": "Server",
+      "you": "You"
+    },
     "botFolders": {
       "cancel": "Cancel",
       "collapse": "Collapse {{name}}",

@@ -3,7 +3,7 @@
 // when that move is on a page not loaded yet, its tile is the Waiting glyph. Once the item moves on, that
 // move reads as a plain event again.
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useEductViewerAccount } from '@/educt/people/educt-me'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
@@ -26,7 +26,8 @@ export function BotItemWaitCard({
   at: number
 }): React.JSX.Element {
   const t = useTranslate()
-  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  // Educt fork: "You" is also this app's own person on the server.
+  const viewerAccountId = useEductViewerAccount(event?.actor)
   const title = t('bots.items.activity.waitingOn', 'Waiting on')
   const name = event ? botItemActorName(event, item, t, bot, viewerAccountId) : title
   return (

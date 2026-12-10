@@ -1468,6 +1468,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.discord.setDefaultBot': BotDiscordDefaultBot,
   'bots.discord.state': null,
   'bots.discord.unlink': BotDiscordUnlink,
+  'bots.educt.me': null,
   'bots.folders.create': EductBotFolderCreate,
   'bots.folders.delete': EductBotFolderDelete,
   'bots.folders.list': null,

@@ -766,6 +766,7 @@
     "bots.discord.people",
     "bots.discord.setDefaultBot",
     "bots.discord.unlink",
+    "bots.educt.me",
     "bots.folders.create",
     "bots.folders.delete",
     "bots.folders.list",

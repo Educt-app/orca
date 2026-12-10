@@ -65,6 +65,7 @@ export const EDUCT_BOT_METHODS: Readonly<Record<string, EductBotMethodKind>> = {
   'bots.discord.setDefaultBot': 'changes',
   'bots.discord.state': 'reads',
   'bots.discord.unlink': 'changes',
+  'bots.educt.me': 'reads',
   'bots.folders.create': 'changes',
   'bots.folders.delete': 'changes',
   'bots.folders.list': 'reads',

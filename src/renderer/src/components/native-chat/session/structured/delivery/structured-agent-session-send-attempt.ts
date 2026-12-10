@@ -34,6 +34,7 @@ import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-c
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../../../shared/bots/shared-bot-hosts'
+import { eductRefusedSend } from '@/educt/send-refusal/educt-send-refusal'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
 
 const fences = new Map<string, number>()
@@ -195,7 +196,8 @@ export async function attemptStructuredAgentSessionSend(args: {
       args.reconcile(false)
       return { kind: 'not-sent', parts: notSentParts(error) }
     }
-    const sharedAnswer = shared ? sharedBotHostAnswer(error) : null
+    // Educt fork: a send the server refused at admission goes back with its reason too.
+    const sharedAnswer = (shared ? sharedBotHostAnswer(error) : null) ?? eductRefusedSend(error)
     if (sharedAnswer) {
       args.reconcile(false)
       return sharedAnswer
