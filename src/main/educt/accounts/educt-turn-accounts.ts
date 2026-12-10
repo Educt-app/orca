@@ -34,7 +34,7 @@ const NO_ACCOUNT_HOME = 'educt:no-claude-account'
 type Asker = { person: string } | 'upstream' | 'unknown'
 export type EductTurnAccount = { accountId: string } | 'missing'
 
-// How long a launch waits for its account's folder to be set up again (upstream's own wait).
+// How long a launch waits for its account's folder to refresh (upstream's own wait).
 const PREPARE_WAIT_MS = 5_000
 
 // Chat → the asker of the message the delivery hands over next.
@@ -65,7 +65,8 @@ async function askerOf(sessionId: string, submission: AgentJournalSubmission): P
   const operation = botGroupSendOperation(submission)
   const line = operation ? eductRoomPosts()?.operationMessage(operation) : null
   if (line) {
-    // A post whose first post is gone proves no one.
+    // A saved line's first post is a room post (a line that is its own request keeps none), and
+    // posts aren't deleted: one that can't be found proves no one.
     if (line.rootRequestId && !eductRoomPosts()?.message(line.rootRequestId)) {
       return 'unknown'
     }
@@ -115,21 +116,25 @@ export function eductTurnPerson(sessionId: string): string | null {
   return asker && typeof asker === 'object' ? asker.person : null
 }
 
-/** The account's folder, set up again first; a setup still running after the wait goes on in the
- *  background and the launch takes the folder as it is (upstream waits as long for a refresh). */
+/** The account's folder, set up first. One not signed in yet must finish its setup; one that is
+ *  only refreshes, which may fail or run on past the wait, as upstream's own launch does. */
 async function preparedHome(
-  router: Pick<ClaudeProfileRouter, 'prepareAccount' | 'accountHome'>,
+  router: Pick<ClaudeProfileRouter, 'prepareAccount' | 'accountHome' | 'accountLogin'>,
   accountId: string
 ): Promise<string> {
+  if (!router.accountLogin(accountId)) {
+    return router.prepareAccount(accountId)
+  }
+  const refresh = router.prepareAccount(accountId).catch((error: unknown) => {
+    console.warn('[educt] the Claude account folder could not be refreshed:', error)
+    return null
+  })
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<null>((resolve) => {
     timer = setTimeout(resolve, PREPARE_WAIT_MS, null)
   })
   try {
-    return (
-      (await Promise.race([router.prepareAccount(accountId), waited])) ??
-      router.accountHome(accountId)
-    )
+    return (await Promise.race([refresh, waited])) ?? router.accountHome(accountId)
   } finally {
     clearTimeout(timer)
   }
@@ -139,7 +144,10 @@ async function preparedHome(
 export async function eductClaudeLaunchAccount(
   account: EductTurnAccount | undefined,
   router:
-    | Pick<ClaudeProfileRouter, 'prepareAccount' | 'accountUsagePreparation' | 'accountHome'>
+    | Pick<
+        ClaudeProfileRouter,
+        'prepareAccount' | 'accountUsagePreparation' | 'accountHome' | 'accountLogin'
+      >
     | undefined,
   env: Record<string, string>
 ): Promise<ClaudeAccountRecipe | null> {

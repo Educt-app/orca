@@ -47,6 +47,11 @@ const {
 
 const ROUTER = {
   accountHome: (id: string) => `/homes/${id}`,
+  accountLogin: (id: string) => ({
+    email: `${id}@educt.app`,
+    organizationUuid: null,
+    organizationName: null
+  }),
   prepareAccount: async (id: string) => `/homes/${id}`,
   accountUsagePreparation: (id: string) => ({
     configDir: `/homes/${id}`,
@@ -197,12 +202,19 @@ it("runs a room post on its first post's person, and none whose first post is go
   expect(eductTurnAccount('chat')).toBe('missing')
 })
 
-it('launches on the folder as it is when setting it up again runs past the wait', async () => {
+it('launches on a signed-in folder as it is when its refresh runs past the wait, and waits out a first setup', async () => {
   vi.useFakeTimers()
   const stuck = { ...ROUTER, prepareAccount: () => new Promise<string>(() => {}) }
   const launch = eductClaudeLaunchAccount({ accountId: 'acc-ana' }, stuck, {})
   await vi.advanceTimersByTimeAsync(5_000)
   await expect(launch).resolves.toMatchObject({ accountId: 'acc-ana', home: '/homes/acc-ana' })
+  const first = { ...stuck, accountLogin: () => null }
+  let launched = false
+  void eductClaudeLaunchAccount({ accountId: 'acc-ana' }, first, {}).then(() => {
+    launched = true
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(launched).toBe(false)
 })
 
 it('takes an account removed from the server as none', async () => {

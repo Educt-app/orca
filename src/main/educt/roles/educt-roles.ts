@@ -3,10 +3,7 @@
 // change the server's accounts, settings and pairing, and the credentials and outside sharing of its
 // bots. A reader only looks. What a turn's own person decides (its approvals, its stop) is in
 // educt-turn-gate.ts.
-import {
-  eductClaudeSignInHeldFor,
-  eductOwnClaudeAccountCall
-} from '../accounts/educt-claude-account-views'
+import { eductOwnClaudeAccountCall } from '../accounts/educt-claude-account-views'
 import { TerminalStreamOpcode } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
@@ -125,8 +122,6 @@ const PERSON_ACCOUNT_METHODS: ReadonlySet<string> = new Set([
 
 const ADMIN_ONLY =
   'Só um admin pode fazer isso neste servidor (contas, configurações e pareamento).'
-const SIGN_IN_BUSY =
-  'Outra pessoa está entrando com a conta Claude dela neste servidor. Tente de novo em alguns minutos.'
 const READER_ONLY = 'Seu papel neste servidor é leitor: você pode ver, não mudar.'
 const WORKER_ONLY = 'Só um admin pode parar ou responder por um worker neste servidor.'
 const NOW_ONLY =
@@ -168,7 +163,7 @@ export function eductRoleRefusal(
     return null
   }
   if (user.role === 'member' && eductOwnClaudeAccountCall(method, params, user.id)) {
-    return eductClaudeSignInHeldFor(method, params, user.id) ? SIGN_IN_BUSY : null
+    return null
   }
   if (
     (permission && ADMIN_PERMISSIONS.has(permission)) ||

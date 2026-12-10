@@ -156,7 +156,8 @@ function sessionOf(rule: TurnRule, params: Record<string, unknown>): string | un
   )
 }
 
-/** Why queued messages may not join the chat's running turn: one isn't its person's. */
+/** Why queued messages may not join the chat's running turn: one isn't its person's, or no person
+ *  is proven for the turn. */
 async function joinRefusal(
   rule: TurnRule,
   params: Record<string, unknown>
@@ -168,7 +169,8 @@ async function joinRefusal(
   }
   for (const id of rule.queued?.(params) ?? []) {
     const queued = text(id)
-    if (!queued || (await eductQueuedAuthor(sessionId, queued)) !== running) {
+    const author = queued ? await eductQueuedAuthor(sessionId, queued) : undefined
+    if (running === undefined || author !== running) {
       return JOIN_REFUSED
     }
   }

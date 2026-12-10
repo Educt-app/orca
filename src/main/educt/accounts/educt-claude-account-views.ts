@@ -42,22 +42,11 @@ const SERVER_USAGE = [
   'deepseek'
 ]
 
-// Calls that may add a Claude account to the server, besides a first-account sign-in.
-const ADDS_CLAUDE_ACCOUNT: ReadonlySet<string> = new Set([
-  'accounts.beginClaudeSignIn',
-  'accounts.finishClaudeSignIn',
-  'accounts.addClaudeFromConfigDir'
-])
+// First-account sign-ins by flow: whose, and when they started (the newest kept).
+const firstSignIns = new Map<string, { userId: string; startedAt: number }>()
+const KEPT_SIGN_INS = 100
 
-// How long a first-account sign-in, since its person last followed it, holds the server's one
-// sign-in slot and waits for its account to show up.
-const SIGN_IN_HOLD_MS = 10 * 60_000
-
-const SIGN_IN_ENDED: ReadonlySet<unknown> = new Set(['failed', 'cancelled'])
-
-// The server's one first-account sign-in whose account may still show up: whose, when it started,
-// and when its person last followed it.
-let pendingSignIn: { userId: string; startedAt: number; touchedAt: number } | null = null
+const SETTLED: ReadonlySet<unknown> = new Set(['signedIn', 'failed', 'cancelled'])
 
 function fieldsOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? { ...value } : {}
@@ -79,27 +68,6 @@ export function eductOwnClaudeAccountCall(
     return own !== null && fields.accountId === own
   }
   return OWN_SIGN_IN_FLOW.has(method)
-}
-
-function addsClaudeAccount(method: string, fields: Record<string, unknown>): boolean {
-  return (
-    ADDS_CLAUDE_ACCOUNT.has(method) ||
-    (method === 'accounts.hostSignInStart' && fields.provider === 'claude' && !fields.accountId)
-  )
-}
-
-function liveSignIn(): typeof pendingSignIn {
-  if (pendingSignIn && Date.now() - pendingSignIn.touchedAt > SIGN_IN_HOLD_MS) {
-    pendingSignIn = null
-  }
-  return pendingSignIn
-}
-
-/** Whether `userId` must wait to add a Claude account: someone else's first-account sign-in holds
- *  the server's one slot until its account shows up, it ends, or its person stops following it. */
-export function eductClaudeSignInHeldFor(method: string, params: unknown, userId: string): boolean {
-  const held = liveSignIn()
-  return addsClaudeAccount(method, fieldsOf(params)) && held !== null && held.userId !== userId
 }
 
 function onlyOwn(state: unknown, own: string | null): unknown {
@@ -132,35 +100,28 @@ function ownUsage(rateLimits: unknown, own: string | null, ownSelected: boolean)
   }
 }
 
-/** The Claude accounts an answer or a stream event lists, wherever it carries them. */
-function listedClaudeAccounts(answer: unknown): Record<string, unknown>[] {
-  const fields = fieldsOf(answer)
-  const state = fieldsOf(fieldsOf(fields.snapshot).claude ?? fields.claude)
-  return (Array.isArray(state.accounts) ? state.accounts : []).map(fieldsOf)
-}
-
-/** `user`'s first-account sign-in made its account once that account shows up in what they are
- *  sent (no one's, created since it started): it becomes theirs, whether or not their device was
- *  there when the sign-in finished. */
-function claimSignedInAccount(user: EductUser | null | undefined, answer: unknown): void {
-  const held = liveSignIn()
-  if (!user || held?.userId !== user.id) {
+/** `user`'s first-account sign-in, as its own flow answers them: ended, its record goes; signed
+ *  in, the account it made becomes theirs. Every Claude account change on the host waits for the one
+ *  before it, so the newest account the flow's own result lists is the one it made. */
+function claimSignedInAccount(user: EductUser, answer: unknown): void {
+  const status = fieldsOf(answer)
+  const flowId = typeof status.flowId === 'string' ? status.flowId : ''
+  const flow = firstSignIns.get(flowId)
+  if (flow?.userId !== user.id || !SETTLED.has(status.phase)) {
     return
   }
-  if (eductLiveClaudeAccountOf(user.id)) {
-    pendingSignIn = null
-    return
-  }
-  const made = listedClaudeAccounts(answer)
-    .filter(
-      (account) =>
-        typeof account.id === 'string' &&
-        !eductPersonOfClaudeAccount(account.id) &&
-        Number(account.createdAt) >= held.startedAt
-    )
-    .sort((a, b) => Number(a.createdAt) - Number(b.createdAt))[0]
-  if (typeof made?.id === 'string') {
-    pendingSignIn = null
+  firstSignIns.delete(flowId)
+  const state = fieldsOf(status.claude)
+  const made = (Array.isArray(state.accounts) ? state.accounts : [])
+    .map(fieldsOf)
+    .sort((a, b) => Number(b.createdAt) - Number(a.createdAt))[0]
+  if (
+    status.phase === 'signedIn' &&
+    typeof made?.id === 'string' &&
+    Number(made.createdAt) >= flow.startedAt &&
+    !eductPersonOfClaudeAccount(made.id) &&
+    !eductLiveClaudeAccountOf(user.id)
+  ) {
     bindEductClaudeAccount(user.id, made.id).catch((error: unknown) =>
       console.error('[educt] the Claude account could not be given to its person:', error)
     )
@@ -168,14 +129,12 @@ function claimSignedInAccount(user: EductUser | null | undefined, answer: unknow
 }
 
 /** An answer carrying account states (a snapshot, a stream event, a sign-in status, a removal), as
- *  `user` may see it: their own Claude account and its usage only, no one else's logins. A pending
- *  first-account sign-in of theirs takes its account from it first. */
+ *  `user` may see it: their own Claude account and its usage only, no one else's logins. */
 export function eductAccountsFor(
   user: EductUser | null | undefined,
   answer: unknown,
   ownSelectedBefore = false
 ): unknown {
-  claimSignedInAccount(user, answer)
   if (!user || user.role === 'admin' || typeof answer !== 'object' || answer === null) {
     return answer
   }
@@ -210,28 +169,6 @@ export function eductAccountsFor(
   }
 }
 
-/** The server's one sign-in slot after `method` answered `user`: their first-account sign-in takes
- *  it; anyone else's way of adding a Claude account frees it; their following it keeps it, until it
- *  fails or they cancel it. */
-function noteSignIn(
-  method: string,
-  user: EductUser | null | undefined,
-  fields: Record<string, unknown>,
-  answer: unknown
-): void {
-  const now = Date.now()
-  const mine = user !== null && user !== undefined && liveSignIn()?.userId === user.id
-  if (addsClaudeAccount(method, fields)) {
-    const first =
-      method === 'accounts.hostSignInStart' && user && !eductLiveClaudeAccountOf(user.id)
-    pendingSignIn = first ? { userId: user.id, startedAt: now, touchedAt: now } : null
-  } else if (mine && pendingSignIn && OWN_SIGN_IN_FLOW.has(method)) {
-    const ended =
-      method === 'accounts.hostSignInCancel' || SIGN_IN_ENDED.has(fieldsOf(answer).phase)
-    pendingSignIn = ended ? null : { ...pendingSignIn, touchedAt: now }
-  }
-}
-
 /** Whether a stream event's snapshot has `user`'s own Claude account selected on the host;
  *  undefined for an event with no snapshot. */
 export function eductOwnClaudeSelected(
@@ -255,7 +192,20 @@ export function eductAccountAnswer(
   answer: unknown
 ): unknown {
   const fields = fieldsOf(params)
-  noteSignIn(method, user, fields, answer)
+  const first = fields.provider === 'claude' && !fields.accountId
+  const flowId = fieldsOf(answer).flowId
+  if (method === 'accounts.hostSignInStart' && user && first && typeof flowId === 'string') {
+    if (!eductLiveClaudeAccountOf(user.id)) {
+      firstSignIns.delete(flowId)
+      firstSignIns.set(flowId, { userId: user.id, startedAt: Date.now() })
+      if (firstSignIns.size > KEPT_SIGN_INS) {
+        firstSignIns.delete(firstSignIns.keys().next().value ?? '')
+      }
+    }
+  }
+  if (user && OWN_SIGN_IN_FLOW.has(method)) {
+    claimSignedInAccount(user, answer)
+  }
   if (method === 'accounts.removeClaude' && typeof fields.accountId === 'string') {
     unbindEductClaudeAccount(fields.accountId).catch((error: unknown) =>
       console.error('[educt] the removed Claude account is still on its person:', error)
@@ -271,5 +221,5 @@ export function eductAccountUsageFor(user: EductUser | null | undefined, answer:
 }
 
 export function resetEductSignIns(): void {
-  pendingSignIn = null
+  firstSignIns.clear()
 }
