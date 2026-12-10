@@ -1,5 +1,5 @@
 // Educt fork: a person's first Claude account becomes theirs as the server's sign-in for it ends.
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -7,8 +7,10 @@ import { removeTreeSync } from '../../../shared/file-write/windows-transient-loc
 import { resetEductAudit } from '../audit/educt-audit.test-fixture'
 import { eductRolesServer } from '../roles/educt-roles.test-fixture'
 import {
+  EDUCT_CLAUDE_ACCOUNTS_FILENAME,
   bindEductClaudeAccount,
   eductClaudeAccountOf,
+  loadEductClaudeAccounts,
   setEductClaudeAccountsFolder
 } from './educt-claude-accounts'
 import { eductHostSignIn } from './educt-claude-sign-in'
@@ -72,4 +74,12 @@ it('gives nothing to no person, for a sign-in again, to a person with an account
   await bindEductClaudeAccount('bia', 'acc-bia')
   await signIn(devices.bia, made)
   expect(eductClaudeAccountOf('bia')).toBe('acc-bia')
+})
+
+it('fails the sign-in when its account cannot be given to the person', async () => {
+  writeFileSync(join(dir, EDUCT_CLAUDE_ACCOUNTS_FILENAME), '{ not json')
+  loadEductClaudeAccounts()
+  await expect(signIn(devices.ana, accounts(['acc-new', 1_000]))).rejects.toThrow(
+    'não deu para ligá-la a você'
+  )
 })

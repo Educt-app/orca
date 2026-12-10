@@ -291,14 +291,14 @@ Decisão do Felipe em 10/12/2026: todo turno roda na conta Claude de quem pediu,
   - a troca automática de conta no limite de uso fica desligada com os usuários ligados (ela passaria o turno para a conta de outra pessoa);
   - a continuação que o próprio servidor escreve (depois do limite de uso) segue na conta da pessoa do chat; depois de o servidor reiniciar, ninguém sabe de quem ela é, e ela não roda (a pessoa manda a mensagem de novo);
   - uma conta apagada no próprio servidor (janela do servidor) conta como nenhuma: a pessoa faz o login de novo;
-  - se o `educt-claude-accounts.json` não puder ser lido, ninguém tem conta até ele ser corrigido e o servidor reiniciar.
+  - se o `educt-claude-accounts.json` não puder ser lido, ninguém tem conta até ele ser corrigido e o servidor reiniciar; o primeiro login de alguém nesse tempo termina com erro e deixa a conta sem dono (o admin apaga a conta e a pessoa entra de novo, porque o mesmo login é recusado como já adicionado).
 - **Limites:**
   - automação, correio de outro agente e a janela do próprio servidor não têm pessoa: rodam na conta escolhida no servidor, como no upstream;
   - cada troca de pessoa no mesmo chat reinicia o processo do Claude (partida fria, mais lenta);
   - o histórico das conversas é compartilhado entre as contas (as pastas das contas apontam para o mesmo histórico), então a conta de uma pessoa lê o que a outra conversou no mesmo chat;
   - o turno da conta escolhida só muda na próxima mensagem: uma mensagem que entra num turno em andamento roda na conta de quem abriu o turno (por isso a fila);
   - se, na troca de pessoa, o processo ainda deve trabalho à pessoa anterior (uma tarefa em segundo plano terminando), o upstream não o fecha, e a mensagem da próxima pessoa roda nele, na conta da anterior;
-  - num servidor sem o roteador de contas do Claude (o host WSL que segue o desktop), a pessoa com conta roda na conta que o desktop escolheu; a sem conta continua recusada;
+  - num servidor sem o roteador de contas do Claude (o host WSL que segue o desktop), a pessoa com conta roda na conta que o desktop escolheu; a sem conta continua recusada, e o primeiro login não liga conta a ninguém;
   - as operações do chat que não vêm de uma mensagem (compactar a conversa, inclusive a compactação automática quando o chat fica parado, e os comandos de conversa) rodam na conta da última pessoa que mandou mensagem no chat;
   - a pasta de uma conta já com login tem até 5 segundos para se atualizar na partida (como a conta do próprio upstream); passou disso, a atualização segue em segundo plano e o turno usa a pasta como está;
   - o "Enviar agora" é conferido na chegada do pedido: se o turno acabar e o de outra pessoa começar nesse instante, a mensagem entra no turno novo;

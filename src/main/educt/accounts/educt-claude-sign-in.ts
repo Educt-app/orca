@@ -11,6 +11,9 @@ import {
   eductPersonOfClaudeAccount
 } from './educt-claude-accounts'
 
+const BIND_FAILED =
+  'A conta Claude entrou no servidor, mas não deu para ligá-la a você. Peça ao admin para apagá-la e entre de novo.'
+
 type ClaudeAccountsState = { accounts: readonly { id: string; createdAt?: number }[] }
 
 /** The sign-in's run. For a paired device's person with no Claude account yet, signing in for a
@@ -36,10 +39,15 @@ export async function eductHostSignIn<R extends { claude?: ClaudeAccountsState }
   const made = (result.claude?.accounts ?? [])
     .filter(({ id }) => !known.has(router.accountHome(id)))
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]
-  if (made && !eductPersonOfClaudeAccount(made.id) && !eductLiveClaudeAccountOf(user.id)) {
-    await bindEductClaudeAccount(user.id, made.id).catch((error: unknown) =>
-      console.error('[educt] the Claude account could not be given to its person:', error)
-    )
+  if (!made) {
+    return result
   }
+  if (eductPersonOfClaudeAccount(made.id) || eductLiveClaudeAccountOf(user.id)) {
+    console.error('[educt] a new Claude account was left without a person:', made.id)
+    return result
+  }
+  await bindEductClaudeAccount(user.id, made.id).catch((error: unknown) => {
+    throw new Error(BIND_FAILED, { cause: error })
+  })
   return result
 }
