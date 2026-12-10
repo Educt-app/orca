@@ -6,9 +6,16 @@ import { describe, expect, it } from 'vitest'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 
-/** Files whose fork lines name no `educt` symbol: what marks the fork in each. */
+/** Files whose fork code names no `educt` symbol (it passes a person or a device along): the code
+ *  that marks the fork in each. */
 const MARKERS: Readonly<Record<string, RegExp>> = {
-  'src/main/runtime/rpc/callers/teammate-method-classes.json': /"bots\.folders\./
+  'resources/darwin/bin/orca': /MacOS\/Orca Dev/,
+  'src/main/bots/bot-group-delivery.ts': /person: options\.person/,
+  'src/main/bots/bot-memory-record.ts': /kind: 'undo', of: id, \.\.\.asked/,
+  'src/main/runtime/rpc/callers/teammate-method-classes.json': /"bots\.folders\./,
+  'src/main/runtime/rpc/methods/session-tabs/session-tabs-inventory.ts': /deviceId: pairedDeviceId/,
+  'src/shared/bots/bot-group-schema.ts': /kind: z\.literal\('owner'\),\s+person:/,
+  'src/shared/bots/bot-memory-history.ts': /person: BotMemoryPersonSchema/
 }
 
 type IntegrationPoint = { files: string[]; symbols: string[] }
@@ -39,12 +46,14 @@ function integrationPoints(): IntegrationPoint[] {
     })
 }
 
-/** A file's text without its imports: an import left behind is not a call. */
+/** A file's code without its imports and comments: an import or a comment left behind is not a
+ *  call. */
 function codeOf(file: string): string {
-  return readFileSync(join(ROOT, file), 'utf8').replace(
-    /^import\b[\s\S]*?\bfrom\s+['"][^'"]+['"];?$/gm,
-    ''
-  )
+  return readFileSync(join(ROOT, file), 'utf8')
+    .replace(/^import\b[\s\S]*?\bfrom\s+['"][^'"]+['"];?$/gm, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+    .replace(/^\s*#.*$/gm, '')
 }
 
 describe('Educt integration points', () => {

@@ -24,7 +24,9 @@ it('names only methods upstream registers', async () => {
   )
   for (const file of files) {
     const source = readFileSync(join(import.meta.dirname, file), 'utf8')
-    for (const [, name] of source.matchAll(/'([a-zA-Z]+(?:\.[a-zA-Z]+)+)'/g)) {
+    for (const [, name] of source.matchAll(
+      /['"]([a-zA-Z][a-zA-Z0-9]*(?:\.[a-zA-Z][a-zA-Z0-9]*)+)['"]/g
+    )) {
       if (namespaces.has(name.split('.')[0]) && !registered.has(name) && !AUDIT_ACTIONS.has(name)) {
         strays.add(`${name} (${file})`)
       }

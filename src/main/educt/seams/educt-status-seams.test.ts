@@ -79,9 +79,9 @@ async function streamedTo(deviceId: string): Promise<string[]> {
   return events.flatMap((event) => {
     const fields = fieldsOf(event)
     if (fields.type === 'snapshot' && Array.isArray(fields.sessions)) {
-      return fields.sessions.map((session) => `snapshot:${fieldsOf(session).sessionId}`)
+      return fields.sessions.map((session) => `snapshot:${String(fieldsOf(session).sessionId)}`)
     }
-    return fields.type === 'status' ? [`status:${fieldsOf(fields.session).sessionId}`] : []
+    return fields.type === 'status' ? [`status:${String(fieldsOf(fields.session).sessionId)}`] : []
   })
 }
 

@@ -1,8 +1,9 @@
 // Educt fork: what only who asked for a turn, or an admin, may do to it, checked after the role rules
 // (educt-roles.ts) with the chat's journal read. Answering or dismissing an agent's approval or
 // question goes to the person of the turn that asked it. Stopping, rewinding, closing or deleting a
-// chat and switching its agent or its options go to the person of the turn running now; a chat with
-// no turn running is anyone's. A bot's `approval` rule can give answering and stopping to any member
+// chat and switching its options go to the person of the turn running now; a chat with no turn
+// running is anyone's. Switching its agent travels on a send (`targetSelection`), so it waits in the
+// queue like any message and never cuts into another person's turn. A bot's `approval` rule can give answering and stopping to any member
 // or to an admin alone instead (educt-bot-access.ts). A queued message is its writer's to change, move or send, and
 // joins a running turn only of its writer's, unless the bot's `busy` rule lets it join anyone's.
 // What stops many chats at once (a workspace, a bot, a room) waits until no other person's turn runs

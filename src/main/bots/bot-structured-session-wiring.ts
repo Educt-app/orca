@@ -101,9 +101,8 @@ export function botStructuredSessionWiring(deps: {
     | 'isBotHome'
   >
 > {
-  const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
+  const lookup = educt.eductWiredLookup(createBotLookupIndex, () => deps.store().getBots?.() ?? [])
   const botById = (botId: string): Bot | undefined => lookup.byId(botId)
-  educt.eductWireBots(botById, () => deps.store().getBots?.() ?? [])
   /** Only a new bot's Chat runs first run; its automations and threads run in the same home without. */
   const inFirstRun = (botId: string, sessionId: string): boolean => {
     const bot = botById(botId)
@@ -313,12 +312,11 @@ export function botStructuredSessionWiring(deps: {
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)
       },
-      turnEnded: (sessionId, turnId, readItems, writeNote, ended) => {
+      turnEnded: educt.eductAfterTurnEnded((sessionId, turnId, readItems, writeNote, ended) => {
         deps.work.turnEnded(sessionId)
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
-        educt.eductAfterTurnEnded(sessionId, turnId)
-      },
+      }),
       turnReplied: educt.eductAfterTurnReplied(deps.turnReplied)
     },
     // A look reads through its allow-list; a tidy-up only replies, its new memory in its reply.

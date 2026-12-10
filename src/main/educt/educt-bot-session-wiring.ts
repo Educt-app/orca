@@ -1,6 +1,7 @@
 // Educt fork: what the bots' session wiring adds: the author's line on each person's message, and the
 // audit's view of the bots, their chats and their turns.
 import type { Bot } from '../../shared/bot-types'
+import type { BotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { botOfSession } from '../bots/bot-session-tabs'
 import { setEductAuditBots } from './audit/educt-audit'
@@ -35,5 +36,23 @@ export function eductAfterTurnReplied(
   }
 }
 
-/** The turn's work is done: a call it left running in the background has finished. */
-export const eductAfterTurnEnded = eductAuditTurn
+/** Upstream's bot lookup for the chats host, with the audit reading its bots from the same store. */
+export function eductWiredLookup(
+  index: (readBots: () => readonly Bot[]) => BotLookupIndex<Bot>,
+  readBots: () => readonly Bot[]
+): BotLookupIndex<Bot> {
+  const lookup = index(readBots)
+  eductWireBots((botId) => lookup.byId(botId), readBots)
+  return lookup
+}
+
+/** Upstream's turn end, then the audit: a call the turn left running in the background has
+ *  finished. */
+export function eductAfterTurnEnded<Rest extends unknown[]>(
+  ended: (sessionId: string, turnId: string, ...rest: Rest) => void
+): (sessionId: string, turnId: string, ...rest: Rest) => void {
+  return (sessionId, turnId, ...rest) => {
+    ended(sessionId, turnId, ...rest)
+    eductAuditTurn(sessionId, turnId)
+  }
+}
