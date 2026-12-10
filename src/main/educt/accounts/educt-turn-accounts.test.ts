@@ -14,18 +14,14 @@ import { resetEductAudit } from '../audit/educt-audit.test-fixture'
 import { eductRolesServer } from '../roles/educt-roles.test-fixture'
 import { bindEductClaudeAccount, setEductClaudeAccountsFolder } from './educt-claude-accounts'
 
-const journal = vi.hoisted(() => ({
-  rows: new Map<string, unknown>(),
-  last: { row: null as unknown }
-}))
+const journal = vi.hoisted(() => ({ rows: new Map<string, unknown>() }))
 vi.mock(
   '../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   async (original) => ({
     ...(await original<object>()),
     getStructuredAgentSessionHost: () => ({
       journalReads: async () => ({
-        itemDetail: async (id: string) => journal.rows.get(id) ?? null,
-        promptItem: async () => journal.last.row
+        itemDetail: async (id: string) => journal.rows.get(id) ?? null
       })
     })
   })
@@ -115,7 +111,6 @@ afterEach(() => {
   resetEductTurnAccounts()
   resetEductAudit()
   journal.rows.clear()
-  journal.last.row = null
   vi.restoreAllMocks()
   removeTreeSync(dir)
 })
