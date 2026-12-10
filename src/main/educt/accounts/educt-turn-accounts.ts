@@ -34,6 +34,9 @@ const NO_ACCOUNT_HOME = 'educt:no-claude-account'
 type Asker = { person: string } | 'upstream' | 'unknown'
 export type EductTurnAccount = { accountId: string } | 'missing'
 
+// How long a launch waits for its account's folder to be set up again (upstream's own wait).
+const PREPARE_WAIT_MS = 5_000
+
 // Chat → the asker of the message the delivery hands over next.
 const nextAsker = new Map<string, Asker>()
 const KEPT_CHATS = 1_000
@@ -62,6 +65,10 @@ async function askerOf(sessionId: string, submission: AgentJournalSubmission): P
   const operation = botGroupSendOperation(submission)
   const line = operation ? eductRoomPosts()?.operationMessage(operation) : null
   if (line) {
+    // A post whose first post is gone proves no one.
+    if (line.rootRequestId && !eductRoomPosts()?.message(line.rootRequestId)) {
+      return 'unknown'
+    }
     const requester = eductRoomRequester(line)
     return requester ? { person: requester } : 'upstream'
   }
@@ -108,10 +115,32 @@ export function eductTurnPerson(sessionId: string): string | null {
   return asker && typeof asker === 'object' ? asker.person : null
 }
 
+/** The account's folder, set up again first; a setup still running after the wait goes on in the
+ *  background and the launch takes the folder as it is (upstream waits as long for a refresh). */
+async function preparedHome(
+  router: Pick<ClaudeProfileRouter, 'prepareAccount' | 'accountHome'>,
+  accountId: string
+): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, PREPARE_WAIT_MS, null)
+  })
+  try {
+    return (
+      (await Promise.race([router.prepareAccount(accountId), waited])) ??
+      router.accountHome(accountId)
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Upstream's launch account, as `account` (read once for the launch); null leaves it to upstream. */
 export async function eductClaudeLaunchAccount(
   account: EductTurnAccount | undefined,
-  router: Pick<ClaudeProfileRouter, 'prepareAccount' | 'accountUsagePreparation'> | undefined,
+  router:
+    | Pick<ClaudeProfileRouter, 'prepareAccount' | 'accountUsagePreparation' | 'accountHome'>
+    | undefined,
   env: Record<string, string>
 ): Promise<ClaudeAccountRecipe | null> {
   if (account === 'missing') {
@@ -120,7 +149,7 @@ export async function eductClaudeLaunchAccount(
   if (!router || !account) {
     return null
   }
-  const home = await router.prepareAccount(account.accountId)
+  const home = await preparedHome(router, account.accountId)
   applyClaudeEnvPatch(env, router.accountUsagePreparation(account.accountId).envPatch)
   return { route: 'managed', accountId: account.accountId, home }
 }

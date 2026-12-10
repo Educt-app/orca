@@ -15,12 +15,16 @@ import {
 import {
   eductAccountAnswer,
   eductAccountsFor,
+  eductClaudeSignInHeldFor,
   eductOwnClaudeAccountCall,
+  eductOwnClaudeSelected,
   resetEductSignIns
 } from './educt-claude-account-views'
 
 const ANA = { id: 'ana', name: 'Ana', role: 'member' as const }
+const BIA = { id: 'bia', name: 'Bia', role: 'member' as const }
 const ADM = { id: 'adm', name: 'Admin', role: 'admin' as const }
+const START = { provider: 'claude' }
 let dir: string
 
 function account(id: string, createdAt: number): Record<string, unknown> {
@@ -125,6 +129,18 @@ it('shows a member their own Claude account and its usage alone, and an admin ev
     type: 'usageDelta',
     updates: [{ provider: 'claude', accountId: 'acc-ana' }]
   })
+  // A reading with no account is the selected one's: Ana's only while hers is selected.
+  expect(eductAccountsFor(ANA, delta, true)).toEqual({
+    type: 'usageDelta',
+    updates: [
+      { provider: 'claude', accountId: 'acc-ana' },
+      { provider: 'claude', accountId: null }
+    ]
+  })
+  expect(eductOwnClaudeSelected(ANA, { type: 'snapshot', snapshot })).toBe(false)
+  const anaSelected = { ...snapshot, claude: { ...snapshot.claude, activeAccountId: 'acc-ana' } }
+  expect(eductOwnClaudeSelected(ANA, { type: 'snapshot', snapshot: anaSelected })).toBe(true)
+  expect(eductOwnClaudeSelected(ANA, delta)).toBeUndefined()
   expect(eductAccountsFor(ADM, snapshot)).toBe(snapshot)
   expect(eductAccountsFor(undefined, snapshot)).toBe(snapshot)
 })
@@ -157,4 +173,35 @@ it('gives nothing for a sign-in again to an account', async () => {
     signedIn('f2', [account('acc-pool', 1_500)])
   )
   expect(eductClaudeAccountOf('ana')).toBe('acc-ana')
+})
+
+it('holds one first-account sign-in at a time, until it ends or its person stops following it', () => {
+  const held = (userId: string, params: unknown = START) =>
+    eductClaudeSignInHeldFor('accounts.hostSignInStart', params, userId)
+  eductAccountAnswer('accounts.hostSignInStart', ANA, START, { flowId: 'f1' })
+  expect(held('bia')).toBe(true)
+  expect(held('ana')).toBe(false)
+  // Signing in again to an account adds none.
+  expect(held('bia', { provider: 'claude', accountId: 'acc-bia' })).toBe(false)
+  eductAccountAnswer('accounts.hostSignInWait', ANA, {}, { flowId: 'f1', phase: 'failed' })
+  expect(held('bia')).toBe(false)
+  eductAccountAnswer('accounts.hostSignInStart', BIA, START, { flowId: 'f2' })
+  vi.setSystemTime(Date.now() + 9 * 60_000)
+  eductAccountAnswer('accounts.hostSignInWait', BIA, {}, { flowId: 'f2', phase: 'waiting' })
+  vi.setSystemTime(Date.now() + 9 * 60_000)
+  expect(held('ana')).toBe(true)
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  expect(held('ana')).toBe(false)
+  eductAccountAnswer('accounts.hostSignInStart', BIA, START, { flowId: 'f3' })
+  eductAccountAnswer('accounts.hostSignInCancel', BIA, { flowId: 'f3' }, {})
+  expect(held('ana')).toBe(false)
+})
+
+it("frees the slot when anyone else adds a Claude account, so it isn't the waiting person's", () => {
+  eductAccountAnswer('accounts.hostSignInStart', ANA, START, { flowId: 'f1' })
+  eductAccountAnswer('accounts.addClaudeFromConfigDir', ADM, {}, {})
+  const listed = { claude: { accounts: [account('acc-adm', 2_000)], activeAccountId: null } }
+  eductAccountAnswer('accounts.list', ANA, {}, listed)
+  expect(eductClaudeAccountOf('ana')).toBeNull()
+  expect(eductClaudeSignInHeldFor('accounts.hostSignInStart', START, 'bia')).toBe(false)
 })

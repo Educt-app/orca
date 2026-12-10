@@ -9,9 +9,11 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { BotGroupMessage } from '../../../shared/bots/bot-group'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { resetEductAudit } from '../audit/educt-audit.test-fixture'
 import { eductRolesServer } from '../roles/educt-roles.test-fixture'
+import { setEductRoomPosts } from '../rooms/educt-room-store'
 import { bindEductClaudeAccount, setEductClaudeAccountsFolder } from './educt-claude-accounts'
 
 const journal = vi.hoisted(() => ({ rows: new Map<string, unknown>() }))
@@ -108,6 +110,8 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
+  setEductRoomPosts(null)
   resetEductTurnAccounts()
   resetEductAudit()
   journal.rows.clear()
@@ -155,6 +159,50 @@ it("goes on for the chat's person after a continue the host wrote, and runs none
   resetEductTurnAccounts()
   await eductHandingOver('chat', sent('continue-2', {}))
   expect(eductTurnAccount('chat')).toBe('missing')
+})
+
+it("runs a room post on its first post's person, and none whose first post is gone", async () => {
+  const post = (
+    id: string,
+    rest: { author?: BotGroupMessage['author']; rootRequestId?: string }
+  ): BotGroupMessage => ({
+    id,
+    groupId: 'room',
+    sequence: 1,
+    author: { kind: 'bot', id: 'bot', name: 'Bot' },
+    text: id,
+    createdAt: 1,
+    turns: [],
+    ...rest
+  })
+  const posts = new Map([
+    ['p1', post('p1', { author: { kind: 'owner', person: { id: 'ana', name: 'Ana' } } })]
+  ])
+  const lines = new Map([
+    ['op-1', post('l1', { rootRequestId: 'p1' })],
+    ['op-2', post('l2', { rootRequestId: 'gone' })]
+  ])
+  setEductRoomPosts({
+    get: () => {
+      throw new Error('no room')
+    },
+    memberOf: () => null,
+    operationMessage: (operation) => lines.get(operation) ?? null,
+    message: (id) => posts.get(id) ?? null,
+    roomMessages: () => []
+  })
+  await eductHandingOver('chat', sent('op-1', {}))
+  expect(eductTurnAccount('chat')).toEqual({ accountId: 'acc-ana' })
+  await eductHandingOver('chat', sent('op-2', {}))
+  expect(eductTurnAccount('chat')).toBe('missing')
+})
+
+it('launches on the folder as it is when setting it up again runs past the wait', async () => {
+  vi.useFakeTimers()
+  const stuck = { ...ROUTER, prepareAccount: () => new Promise<string>(() => {}) }
+  const launch = eductClaudeLaunchAccount({ accountId: 'acc-ana' }, stuck, {})
+  await vi.advanceTimersByTimeAsync(5_000)
+  await expect(launch).resolves.toMatchObject({ accountId: 'acc-ana', home: '/homes/acc-ana' })
 })
 
 it('takes an account removed from the server as none', async () => {

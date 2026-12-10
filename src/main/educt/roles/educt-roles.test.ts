@@ -7,6 +7,7 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import { TerminalStreamOpcode } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from '../../runtime/rpc/methods/lazy-integration-rpc-method-groups'
+import { eductAccountAnswer, resetEductSignIns } from '../accounts/educt-claude-account-views'
 import { setEductAuditTarget } from '../audit/educt-audit'
 import { EDUCT_READER_METHODS } from './educt-reader-methods'
 import { eductDropsTerminalFrame, eductMayDriveTerminal, eductRoleRefusal } from './educt-roles'
@@ -21,6 +22,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetEductSignIns()
   setEductAuditTarget(null)
   vi.restoreAllMocks()
   removeTreeSync(dir)
@@ -63,7 +65,10 @@ describe('Educt roles', () => {
       ['bots.offer.lookup', 'workspace'],
       ['mcpServers.add', 'workspace'],
       ['ssh.removeTarget', 'workspace'],
-      ['agentSession.approveAutoReviewDenial', 'workspace']
+      ['agentSession.approveAutoReviewDenial', 'workspace'],
+      ['accounts.antigravityList', 'workspace'],
+      ['accounts.listData', 'workspace'],
+      ['accounts.deepseekCredentialsStatus', 'workspace']
     ] as const) {
       expect([method, eductRoleRefusal(method, permission, as('ana'), {})]).toEqual([
         method,
@@ -73,6 +78,25 @@ describe('Educt roles', () => {
     }
     // Its own credential is any device's.
     expect(eductRoleRefusal('pairing.registerDeviceKey', 'device-self', as('rui'), {})).toBeNull()
+    for (const method of ['accounts.list', 'accounts.subscribe', 'accounts.unsubscribe']) {
+      expect(eductRoleRefusal(method, 'workspace', as('ana'), {})).toBeNull()
+    }
+  })
+
+  it("makes a member wait to add a Claude account while another person's first sign-in runs", async () => {
+    const { as } = await eductRolesServer(dir)
+    const start = { provider: 'claude' }
+    const ana = { id: 'ana', name: 'Ana', role: 'member' as const }
+    eductAccountAnswer('accounts.hostSignInStart', ana, start, { flowId: 'f1' })
+    expect(
+      eductRoleRefusal('accounts.hostSignInStart', 'accounts-admin', as('bia'), start)
+    ).toContain('Outra pessoa está entrando')
+    expect(
+      eductRoleRefusal('accounts.hostSignInStart', 'accounts-admin', as('ana'), start)
+    ).toBeNull()
+    expect(
+      eductRoleRefusal('accounts.hostSignInStart', 'accounts-admin', as('adm'), start)
+    ).toBeNull()
   })
 
   it('lets a member work, and a reader only look', async () => {

@@ -4,6 +4,7 @@
 import { eductUsersOnNow } from '../users/educt-device-registry'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { eductTurnPerson } from '../accounts/educt-turn-accounts'
 import { eductStampedUser } from '../audit/educt-audit-asker'
 import { eductBotOfSession, eductBotPolicy } from './educt-bot-access'
 import { eductRoleUserOf } from './educt-roles'
@@ -19,8 +20,13 @@ export function eductQueueRule(
 ): { eductQueue?: (work: RunningWork | null | undefined) => boolean } {
   const user = eductRoleUserOf(caller)
   if (caller?.kind === 'desktop' && eductUsersOnNow()) {
-    // The server's own window: it waits behind a person's turn, which runs on their account.
-    return { eductQueue: (work) => eductStampedUser(work?.activeTurnOpener() ?? null) !== null }
+    // The server's own window: it waits behind a person's turn (a room's too), which runs on their
+    // account.
+    return {
+      eductQueue: (work) =>
+        eductStampedUser(work?.activeTurnOpener() ?? null) !== null ||
+        eductTurnPerson(sessionId) !== null
+    }
   }
   if (!user || eductBotPolicy(eductBotOfSession(sessionId)).busy === 'steer') {
     return {}

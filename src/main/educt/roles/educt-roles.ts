@@ -3,7 +3,10 @@
 // change the server's accounts, settings and pairing, and the credentials and outside sharing of its
 // bots. A reader only looks. What a turn's own person decides (its approvals, its stop) is in
 // educt-turn-gate.ts.
-import { eductOwnClaudeAccountCall } from '../accounts/educt-claude-account-views'
+import {
+  eductClaudeSignInHeldFor,
+  eductOwnClaudeAccountCall
+} from '../accounts/educt-claude-account-views'
 import { TerminalStreamOpcode } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
@@ -112,8 +115,18 @@ const WORKER_CONTROL: ReadonlySet<string> = new Set([
   'orchestration.workerTerminalUserInput'
 ])
 
+/** The `accounts.*` calls a member or a reader makes, besides their own Claude account's: the rest
+ *  reads or changes the server's logins. */
+const PERSON_ACCOUNT_METHODS: ReadonlySet<string> = new Set([
+  'accounts.list',
+  'accounts.subscribe',
+  'accounts.unsubscribe'
+])
+
 const ADMIN_ONLY =
   'Só um admin pode fazer isso neste servidor (contas, configurações e pareamento).'
+const SIGN_IN_BUSY =
+  'Outra pessoa está entrando com a conta Claude dela neste servidor. Tente de novo em alguns minutos.'
 const READER_ONLY = 'Seu papel neste servidor é leitor: você pode ver, não mudar.'
 const WORKER_ONLY = 'Só um admin pode parar ou responder por um worker neste servidor.'
 const NOW_ONLY =
@@ -155,9 +168,13 @@ export function eductRoleRefusal(
     return null
   }
   if (user.role === 'member' && eductOwnClaudeAccountCall(method, params, user.id)) {
-    return null
+    return eductClaudeSignInHeldFor(method, params, user.id) ? SIGN_IN_BUSY : null
   }
-  if ((permission && ADMIN_PERMISSIONS.has(permission)) || ADMIN_METHODS.has(method)) {
+  if (
+    (permission && ADMIN_PERMISSIONS.has(permission)) ||
+    ADMIN_METHODS.has(method) ||
+    (method.startsWith('accounts.') && !PERSON_ACCOUNT_METHODS.has(method))
+  ) {
     return ADMIN_ONLY
   }
   if (user.role === 'reader' && !EDUCT_READER_METHODS.has(method)) {

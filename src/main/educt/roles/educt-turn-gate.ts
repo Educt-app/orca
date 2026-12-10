@@ -5,12 +5,13 @@
 // running is anyone's. Switching its agent travels on a send (`targetSelection`), so it waits in the
 // queue like any message and never cuts into another person's turn. A bot's `approval` rule can give answering and stopping to any member
 // or to an admin alone instead (educt-bot-access.ts). A queued message is its writer's to change, move or send, and
-// joins a running turn only of its writer's, unless the bot's `busy` rule lets it join anyone's.
+// joins a running turn only of its writer's, whoever sends it: the turn runs on its person's Claude account.
 // What stops many chats at once (a workspace, a bot, a room) waits until no other person's turn runs
 // on the server. A turn no person is proven for (an agent's, an automation's, several people's) is
 // the admin's. Stopping a room is in educt-room-stop.ts.
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { eductBotOfSession, eductBotPolicy } from './educt-bot-access'
+import { eductUsersOnNow } from '../users/educt-device-registry'
 import { eductRoleUserOf } from './educt-roles'
 import { eductRoomStopRefusal } from './educt-room-stop'
 import {
@@ -127,8 +128,17 @@ const STOPS_MANY: ReadonlySet<string> = new Set([
   'worktree.sleep'
 ])
 
+/** Sending queued messages now joins them to the turn running, which runs on its person's Claude
+ *  account: each must be that person's, whoever sends it (an admin, the server's own window). */
+const JOINS_RUNNING: ReadonlySet<string> = new Set([
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessagesSendAll'
+])
+
 const UNREAD =
   'Não deu para conferir de quem é o trabalho em andamento; tente de novo em instantes.'
+const JOIN_REFUSED =
+  'A mensagem espera na fila: o turno em andamento é de outra pessoa e roda na conta Claude dela.'
 const OTHERS_RUNNING =
   'Isso para chats de outras pessoas, e tem turno de outra pessoa rodando agora no servidor. Tente quando terminar, ou peça a um admin.'
 
@@ -140,14 +150,37 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value ? value : undefined
 }
 
+function sessionOf(rule: TurnRule, params: Record<string, unknown>): string | undefined {
+  return text(
+    rule.sessionAt === 'envelope' ? fieldsOf(params.envelope).sessionId : params.sessionId
+  )
+}
+
+/** Why queued messages may not join the chat's running turn: one isn't its person's. */
+async function joinRefusal(
+  rule: TurnRule,
+  params: Record<string, unknown>
+): Promise<string | null> {
+  const sessionId = sessionOf(rule, params)
+  const running = sessionId ? await eductRunningTurnOwner(sessionId) : null
+  if (!sessionId || running === null) {
+    return null
+  }
+  for (const id of rule.queued?.(params) ?? []) {
+    const queued = text(id)
+    if (!queued || (await eductQueuedAuthor(sessionId, queued)) !== running) {
+      return JOIN_REFUSED
+    }
+  }
+  return null
+}
+
 async function turnRefusal(
   rule: TurnRule,
   userId: string,
   params: Record<string, unknown>
 ): Promise<string | null> {
-  const sessionId = text(
-    rule.sessionAt === 'envelope' ? fieldsOf(params.envelope).sessionId : params.sessionId
-  )
+  const sessionId = sessionOf(rule, params)
   if (!sessionId) {
     return null
   }
@@ -159,12 +192,7 @@ async function turnRefusal(
         return `Só quem escreveu a mensagem da fila, ou um admin, pode ${rule.action}.`
       }
     }
-    // A bot whose messages join a running turn takes a queued one into anyone's.
-    const running =
-      rule.running && policy.busy === 'queue' ? await eductRunningTurnOwner(sessionId) : null
-    return running === null || running === userId
-      ? null
-      : `A mensagem espera na fila: o turno em andamento é de outra pessoa, e só ela ou um admin pode ${rule.action}.`
+    return rule.running ? joinRefusal(rule, params) : null
   }
   // Who decides for the bot's turns, by its approval policy: any member, an admin, or who asked.
   if (rule.decides && policy.approval === 'member') {
@@ -200,11 +228,12 @@ export function eductTurnRefusal(
   params: unknown
 ): Promise<string | null> | null {
   const user = eductRoleUserOf(caller)
-  if (!user || user.role === 'admin') {
-    return null
-  }
   const fields = fieldsOf(params)
   const rule = TURN_RULES[method]
+  if (!user || user.role === 'admin') {
+    const joins = rule && JOINS_RUNNING.has(method) && eductUsersOnNow()
+    return joins ? joinRefusal(rule, fields).catch(() => UNREAD) : null
+  }
   const refusal = rule
     ? turnRefusal(rule, user.id, fields)
     : method === 'bots.groups.stop'

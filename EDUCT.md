@@ -278,11 +278,15 @@ O app oficial e o do celular continuam como estão. Estas telas existem só no O
 Decisão do Felipe em 10/12/2026: todo turno roda na conta Claude de quem pediu, no chat privado, no chat principal do bot e nas salas.
 
 - **Como a pessoa entra:** no próprio app, em Configurações › Contas, ela adiciona a conta Claude dela (o login de colar o código). Quando esse primeiro login termina, a conta que ele criou fica dela em `educt-claude-accounts.json`, na pasta de dados (o servidor grava esse arquivo; o `educt-users.json` pode ficar só leitura). Depois disso ela só refaz o login da própria conta, ou a apaga para trocar por outra. Escolher a conta do servidor continua com o admin, e os logins seguintes de um admin (contas do servidor) não mudam a conta dele.
+- **Um login de cada vez:** o primeiro login de uma pessoa segura a vaga do servidor até a conta aparecer para ela, o login falhar ou ser cancelado, ou ela passar 10 minutos sem acompanhá-lo. Enquanto isso, o login de conta nova de um membro é recusado ("Outra pessoa está entrando com a conta Claude dela"). Qualquer outro jeito de pôr conta Claude no servidor (o login de um admin, adicionar por pasta) libera a vaga, e a conta fica de quem a vaga era só se apareceu antes. A conta que fica é a mais antiga sem dono criada depois do início do login.
+- **Métodos de conta:** um membro ou leitor só faz `accounts.list`, `accounts.subscribe` e `accounts.unsubscribe`, além do login e da remoção da própria conta Claude (o leitor nem isso). Todo outro `accounts.*` é só do admin (inclusive as leituras das contas de outros provedores).
 - **O que cada um vê:** um membro ou leitor vê, nas respostas de conta e no fluxo de contas, só a conta Claude dele e o uso dela: sem as contas dos outros e o uso delas, sem as contas e o uso de Codex e de outros provedores, sem o login do sistema. O uso da conta de um chat (`agentSession.accountUsage`, que só existe para Codex) não aparece para ele. O admin vê tudo.
 - **Como o turno escolhe a conta:** antes de entregar cada mensagem, o servidor lê quem a escreveu (o carimbo da mensagem, o aparelho de um "enviar todas", ou quem postou na sala). O processo do Claude daquele chat usa a conta dessa pessoa; se a pessoa do próximo turno mudar, o processo fecha e a mesma conversa continua na conta da outra pessoa (é o caminho que o upstream usa para trocar de conta no limite de uso).
 - **Consequências:**
   - quem não tem conta Claude ligada não consegue turno de Claude: o turno falha com "Quem pediu este turno não tem conta Claude neste servidor". O mesmo vale para a mensagem cujo aparelho passou a ser de outra pessoa;
-  - a mensagem de outra pessoa sempre espera na fila (`busy: steer` não vale mais), e a da janela do servidor também espera o turno de uma pessoa (a do CLI `orca` segue como no upstream);
+  - a mensagem de outra pessoa sempre espera na fila (`busy: steer` não vale mais), e a da janela do servidor também espera o turno de uma pessoa, de chat ou de sala (a do CLI `orca` segue como no upstream);
+  - "Enviar agora" da fila só junta ao turno em andamento a mensagem da pessoa dele, para todo mundo (admin e janela do servidor também): a de outra pessoa espera o turno acabar;
+  - o post de sala cujo post de origem não é mais achado não roda (não dá para saber de quem é);
   - a troca automática de conta no limite de uso fica desligada com os usuários ligados (ela passaria o turno para a conta de outra pessoa);
   - a continuação que o próprio servidor escreve (depois do limite de uso) segue na conta da pessoa do chat; depois de o servidor reiniciar, ninguém sabe de quem ela é, e ela não roda (a pessoa manda a mensagem de novo);
   - uma conta apagada no próprio servidor (janela do servidor) conta como nenhuma: a pessoa faz o login de novo;
@@ -293,7 +297,9 @@ Decisão do Felipe em 10/12/2026: todo turno roda na conta Claude de quem pediu,
   - o histórico das conversas é compartilhado entre as contas (as pastas das contas apontam para o mesmo histórico), então a conta de uma pessoa lê o que a outra conversou no mesmo chat;
   - o turno da conta escolhida só muda na próxima mensagem: uma mensagem que entra num turno em andamento roda na conta de quem abriu o turno (por isso a fila);
   - se, na troca de pessoa, o processo ainda deve trabalho à pessoa anterior (uma tarefa em segundo plano terminando), o upstream não o fecha, e a mensagem da próxima pessoa roda nele, na conta da anterior;
-  - num servidor sem o roteador de contas do Claude (o host WSL que segue o desktop), a pessoa com conta roda na conta que o desktop escolheu; a sem conta continua recusada.
+  - num servidor sem o roteador de contas do Claude (o host WSL que segue o desktop), a pessoa com conta roda na conta que o desktop escolheu; a sem conta continua recusada;
+  - as operações do chat que não vêm de uma mensagem (compactar a conversa, inclusive a compactação automática quando o chat fica parado, e os comandos de conversa) rodam na conta da última pessoa que mandou mensagem no chat;
+  - a partida espera até 5 segundos pela preparação da pasta da conta; passou disso, a preparação segue em segundo plano e o turno usa a pasta como está.
 
 ## Auditoria
 
