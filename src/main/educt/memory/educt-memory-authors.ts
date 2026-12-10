@@ -3,6 +3,8 @@
 // chat's, a Settings edit's and an Undo's author), and the history a device gets names them in the
 // words the official app already shows: "Chat “X” · from Ana". MEMORY.md and what the bot reads
 // don't change: a source there would make the fact that person's alone.
+import type { BotMemoryChange } from '../../../shared/bot-memory-lines'
+import type { BotMemoryRecord } from '../../bots/bot-memory-record'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { eductAskerOf } from '../audit/educt-audit-asker'
@@ -27,6 +29,22 @@ function fieldsOf(value: unknown): Record<string, unknown> {
 export function eductMemoryPersonOf({ caller }: { caller?: RpcCallerIdentity }): Person | object {
   const user = eductRoleUserOf(caller)
   return user ? { person: { id: user.id, name: user.name } } : {}
+}
+
+/** Upstream's history row for what turn `turnId` changed in MEMORY.md (none for no change), with
+ *  the person who asked for the turn. Upstream writes `{ kind: 'chat', sessionId, source }` itself. */
+export async function eductNotedTurn(
+  record: Pick<BotMemoryRecord, 'noted'>,
+  botId: string,
+  sessionId: string,
+  turnId: string,
+  source: string | null,
+  change: BotMemoryChange | null
+): Promise<void> {
+  if (change) {
+    const person = await eductTurnMemoryPerson(sessionId, turnId)
+    record.noted(botId, { kind: 'chat', sessionId, source, ...person }, change)
+  }
 }
 
 /** Who asked for turn `turnId` of chat `sessionId`, as the audit reads it; nothing for no one. A

@@ -1,8 +1,8 @@
-import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import type { DeviceRegistry } from './pairing/device-registry'
+import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { createEductDeviceRegistry } from '../../../educt/users/educt-device-registry'
 import { eductWireBots } from '../../../educt/educt-bot-session-wiring'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
@@ -123,16 +123,18 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     this.botShareDevices = identity.ok ? identity.botShareDevices : null
     this.e2eeKeypair = identity.ok ? identity.e2eeKeypair : null
     this.pairingInitializationFailure = identity.ok ? null : identity.failure
-    this.deviceRegistry?.setOnPairedDevicesChanged(() => {
-      this.runtime.republishClientHostedBrowserRows()
-      this.announcePairedDevicesChanged()
+    this.deviceRegistry?.setOnPairedDevicesChanged((change) => {
+      if (!change.labelOnly) {
+        this.runtime.republishClientHostedBrowserRows()
+      }
+      this.announcePairedDevicesChanged(change)
     })
     this.runtime.republishClientHostedBrowserRows()
     return identity
   }
 
   /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */
-  protected announcePairedDevicesChanged(): void {
+  protected announcePairedDevicesChanged(_change?: PairedDevicesChange): void {
     this.onPairedDevicesChanged?.()
   }
 
@@ -186,12 +188,7 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       botShareDevices: new BotShareDeviceStore(
         this.userDataPath,
         // Off, no teammate's device signs in or acts; its row stays stored.
-        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant),
-        (grant) =>
-          botShareGivenName(
-            this.runtime.bots.list().find((bot) => bot.id === grant.botId) ?? {},
-            grant.accountId
-          )
+        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant)
       ),
       e2eeKeypair
     }

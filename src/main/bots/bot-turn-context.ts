@@ -40,7 +40,7 @@ import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from '.
 import { readdGuard } from './bot-memory-readd-guard'
 
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
-import { eductTurnMemoryPerson } from '../educt/memory/educt-memory-authors'
+import { eductNotedTurn } from '../educt/memory/educt-memory-authors'
 
 export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-note'
 
@@ -109,7 +109,10 @@ export function createBotTurnContext(
           files,
           delivered,
           memoryRecord: record.version(botId),
-          skillProjects: linkedProjectsKey(linkedSkills.launchScanned(sessionId)),
+          skillProjects: linkedProjectsKey(
+            linkedSkills.launchScanned(sessionId),
+            linkedSkills.launchDisabledSkills?.(sessionId)
+          ),
           orcaRules,
           prior: given.get(sessionId)
         })
@@ -324,11 +327,8 @@ export function createBotTurnContext(
                   }
                 : {})
             })
-            if (change) {
-              // Educt fork: the person who asked for the turn (educt-memory-authors.ts).
-              const person = await eductTurnMemoryPerson(sessionId, turnId)
-              record.noted(entry.botId, { kind: 'chat', sessionId, source: by, ...person }, change)
-            }
+            // Educt fork: upstream's row for the turn's change, with who asked for the turn.
+            await eductNotedTurn(record, entry.botId, sessionId, turnId, by, change)
             record.noted(entry.botId, { kind: 'kept', sessionId }, tagged.kept)
             return tagged.text
           },
