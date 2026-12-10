@@ -30,6 +30,7 @@ import {
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { eductHostSignIn } from '../../../../educt/accounts/educt-claude-sign-in'
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
@@ -38,8 +39,11 @@ const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
   let flows = hostSignIns.get(runtime)
   if (!flows) {
+    // Educt fork: a person's first Claude account becomes theirs as it ends (educt-claude-sign-in.ts).
     flows = new HostAccountSignInFlows((provider, channel, accountId) =>
-      runtime.runHostAccountSignIn(provider, channel, accountId)
+      eductHostSignIn(provider, accountId, flows?.activeFlow()?.owner, () =>
+        runtime.runHostAccountSignIn(provider, channel, accountId)
+      )
     )
     hostSignIns.set(runtime, flows)
   }

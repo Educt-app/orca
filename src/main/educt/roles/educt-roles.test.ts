@@ -63,7 +63,10 @@ describe('Educt roles', () => {
       ['bots.offer.lookup', 'workspace'],
       ['mcpServers.add', 'workspace'],
       ['ssh.removeTarget', 'workspace'],
-      ['agentSession.approveAutoReviewDenial', 'workspace']
+      ['agentSession.approveAutoReviewDenial', 'workspace'],
+      ['accounts.antigravityList', 'workspace'],
+      ['accounts.listData', 'workspace'],
+      ['accounts.deepseekCredentialsStatus', 'workspace']
     ] as const) {
       expect([method, eductRoleRefusal(method, permission, as('ana'), {})]).toEqual([
         method,
@@ -73,6 +76,9 @@ describe('Educt roles', () => {
     }
     // Its own credential is any device's.
     expect(eductRoleRefusal('pairing.registerDeviceKey', 'device-self', as('rui'), {})).toBeNull()
+    for (const method of ['accounts.list', 'accounts.subscribe', 'accounts.unsubscribe']) {
+      expect(eductRoleRefusal(method, 'workspace', as('ana'), {})).toBeNull()
+    }
   })
 
   it('lets a member work, and a reader only look', async () => {
@@ -156,6 +162,9 @@ describe('Educt roles', () => {
     // With no turn running the send starts one; marked to wait, it still never joins one that
     // starts while it is admitted.
     expect([bia(work(false, 'ana')), bia(null)]).toEqual([true, true])
-    expect(eductQueueRule({ kind: 'desktop' }, 's1')).toEqual({})
+    // The server's own window waits behind a person's turn, which runs on their Claude account.
+    const server = eductQueueRule({ kind: 'desktop' }, 's1').eductQueue
+    expect(server?.(work(true, 'ana'))).toBe(true)
+    expect(server?.(work(true, null))).toBe(false)
   })
 })

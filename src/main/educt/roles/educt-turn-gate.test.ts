@@ -157,6 +157,34 @@ describe('Educt turn rules', () => {
     expect(await all(['q-ana', 'q-bia'])).toContain('Só quem escreveu')
   })
 
+  it("keeps anyone's queued message out of another person's running turn, the admin's too", async () => {
+    const { as, devices } = await eductRolesServer(dir)
+    const ana = { deviceId: devices.ana!, person: 'ana' }
+    const bia = { deviceId: devices.bia!, person: 'bia' }
+    serveChats({
+      busy: {
+        working: true,
+        turns: [{ turnId: 't1', opener: bia, running: true }],
+        queued: { 'q-ana': ana, 'q-bia': bia }
+      }
+    })
+    const send = (caller: Parameters<typeof eductTurnRefusal>[1], messageId: string) =>
+      eductTurnRefusal('agentSession.queuedMessageSend', caller, {
+        envelope: { sessionId: 'busy' },
+        messageId
+      })
+    for (const caller of [as('adm'), { kind: 'desktop' as const }]) {
+      expect(await send(caller, 'q-ana')).toContain('roda na conta Claude dela')
+      expect(await send(caller, 'q-bia')).toBeNull()
+    }
+    expect(
+      await eductTurnRefusal('agentSession.queuedMessageDelete', as('adm'), {
+        envelope: { sessionId: 'busy' },
+        messageId: 'q-ana'
+      })
+    ).toBeNull()
+  })
+
   it("holds back what stops many chats while another person's turn runs on the server", async () => {
     const { as, devices } = await eductRolesServer(dir)
     const bia = { deviceId: devices.bia!, person: 'bia' }

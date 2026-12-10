@@ -95,7 +95,9 @@ export function eductBotPolicy(botId: string | undefined): {
   busy: EductBotBusy
 } {
   const rules = botId ? eductBotRulesNow(botId) : null
-  return { approval: rules?.approval ?? 'requester', busy: rules?.busy ?? 'queue' }
+  // A turn runs on its person's Claude account, so another person's message never joins it:
+  // `busy: steer` no longer applies (educt-turn-accounts.ts).
+  return { approval: rules?.approval ?? 'requester', busy: 'queue' }
 }
 
 /** The bots a request names: by upstream's share declaration, and by the fields that name one. */

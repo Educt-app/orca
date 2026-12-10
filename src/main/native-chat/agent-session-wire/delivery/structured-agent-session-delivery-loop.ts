@@ -3,6 +3,7 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 // serialization for startup/readiness/provider calls so acceptance and Stop stay responsive.
 // Recover earlier-process queued sends before any handover; running commands block input.
 
+import { eductHandingOver } from '../../../educt/accounts/educt-turn-accounts'
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
@@ -191,6 +192,8 @@ export class StructuredAgentSessionDeliveryLoop {
     if (failedStart) {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
+    // Educt fork: whose message goes next decides the account it runs on (educt-turn-accounts.ts).
+    await eductHandingOver(sessionId, oldest)
     const switched = await this.deps.switchForSubmission?.(sessionId, oldest)
     if (switched === 'stop' || switched === 'continue') {
       return switched === 'stop' ? this.stop(sessionId) : 'continue'
@@ -258,6 +261,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
+    await eductHandingOver(sessionId, next)
     if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild || awaitedChild.close) {

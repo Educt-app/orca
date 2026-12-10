@@ -1,4 +1,5 @@
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import { eductUsersOnNow } from '../../../educt/users/educt-device-registry'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -117,49 +118,53 @@ export function createHostAutomaticSwitchAdapters(
             import('../../../providers/accounts/automatic-account-switch'),
             import('../lifecycle/structured-session-recovery-options')
           ])
-          return await switchAccountAfterLimit(
-            { ...input, provider },
-            {
-              lane: MANAGED_ACCOUNT_LANES[provider],
-              settings: deps.settings,
-              saveState: (patch) => {
-                store.updateSettings?.(patch)
-              },
-              rateLimits: deps.usageRateLimits(),
-              liveAccountHomes: () =>
-                liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
-              markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
-              now: Date.now,
-              launchEnv: () => ({
-                ...process.env,
-                ...deps.structuredAgentLaunchEnv(provider, deps.settings())
-              }),
-              launchHome: deps.launchHome,
-              hostLaunchHome: () => deps.hostLaunchHome(provider),
-              transcript: async (record, env, assertCurrent) => {
-                const cache = transcripts.get(record) ?? {}
-                transcripts.set(record, cache)
-                const recovery = await structuredSessionRecoveryOptions(record, env, {
-                  cache,
-                  resolveWorkspacePath: deps.resolveWorkspacePath,
-                  assertCurrent
-                })
-                return recovery.transcriptPath
-              },
-              canPrepare: selection.accountMutationIdle,
-              select: async (id, beforeCommit) => {
-                const fromAccountId = terminal?.hostAccount()
-                const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)
-                if (moved?.activeAccountId === id && terminal) {
-                  if (provider === 'claude') {
-                    deps.onAutomaticClaudeAccountSelected()
+          // Educt fork: a turn runs on its person's account; no limit moves it to someone else's.
+          return eductUsersOnNow() && provider === 'claude'
+            ? undefined
+            : await switchAccountAfterLimit(
+                { ...input, provider },
+                {
+                  lane: MANAGED_ACCOUNT_LANES[provider],
+                  settings: deps.settings,
+                  saveState: (patch) => {
+                    store.updateSettings?.(patch)
+                  },
+                  rateLimits: deps.usageRateLimits(),
+                  liveAccountHomes: () =>
+                    liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
+                  markSignedOut: (id, signedOutAt) =>
+                    selection.markAccountSignedOut(id, signedOutAt),
+                  now: Date.now,
+                  launchEnv: () => ({
+                    ...process.env,
+                    ...deps.structuredAgentLaunchEnv(provider, deps.settings())
+                  }),
+                  launchHome: deps.launchHome,
+                  hostLaunchHome: () => deps.hostLaunchHome(provider),
+                  transcript: async (record, env, assertCurrent) => {
+                    const cache = transcripts.get(record) ?? {}
+                    transcripts.set(record, cache)
+                    const recovery = await structuredSessionRecoveryOptions(record, env, {
+                      cache,
+                      resolveWorkspacePath: deps.resolveWorkspacePath,
+                      assertCurrent
+                    })
+                    return recovery.transcriptPath
+                  },
+                  canPrepare: selection.accountMutationIdle,
+                  select: async (id, beforeCommit) => {
+                    const fromAccountId = terminal?.hostAccount()
+                    const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)
+                    if (moved?.activeAccountId === id && terminal) {
+                      if (provider === 'claude') {
+                        deps.onAutomaticClaudeAccountSelected()
+                      }
+                      void paneMover.moveAfterSwitch(provider, terminal, fromAccountId)
+                    }
+                    return moved
                   }
-                  void paneMover.moveAfterSwitch(provider, terminal, fromAccountId)
                 }
-                return moved
-              }
-            }
-          )
+              )
         } finally {
           if (inFlightSwitch === flight) {
             inFlightSwitch = null
