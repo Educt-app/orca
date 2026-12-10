@@ -13,30 +13,17 @@ import {
   unbindEductClaudeAccount
 } from './educt-claude-accounts'
 import {
-  eductAccountAnswer,
   eductAccountsFor,
   eductOwnClaudeAccountCall,
-  eductOwnClaudeSelected,
-  resetEductSignIns
+  eductOwnClaudeSelected
 } from './educt-claude-account-views'
 
 const ANA = { id: 'ana', name: 'Ana', role: 'member' as const }
-const BIA = { id: 'bia', name: 'Bia', role: 'member' as const }
 const ADM = { id: 'adm', name: 'Admin', role: 'admin' as const }
-const START = { provider: 'claude' }
 let dir: string
 
 function account(id: string, createdAt: number): Record<string, unknown> {
   return { id, email: `${id}@educt.app`, createdAt }
-}
-
-function signedIn(flowId: string, accounts: Record<string, unknown>[]): Record<string, unknown> {
-  return {
-    flowId,
-    phase: 'signedIn',
-    provider: 'claude',
-    claude: { accounts, activeAccountId: null }
-  }
 }
 
 beforeEach(() => {
@@ -47,7 +34,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  resetEductSignIns()
   vi.useRealTimers()
   vi.restoreAllMocks()
   removeTreeSync(dir)
@@ -142,46 +128,4 @@ it('shows a member their own Claude account and its usage alone, and an admin ev
   expect(eductOwnClaudeSelected(ANA, delta)).toBeUndefined()
   expect(eductAccountsFor(ADM, snapshot)).toBe(snapshot)
   expect(eductAccountsFor(undefined, snapshot)).toBe(snapshot)
-})
-
-it("gives the person the account their first sign-in made, from that flow's own answer alone", async () => {
-  await bindEductClaudeAccount('bia', 'acc-bia')
-  eductAccountAnswer('accounts.hostSignInStart', ANA, START, { flowId: 'f1' })
-  // A list shows accounts anyone added; another person's answer for the flow isn't hers.
-  const listed = { claude: { accounts: [account('acc-adm', 1_200)], activeAccountId: null } }
-  eductAccountAnswer('accounts.list', ANA, {}, listed)
-  eductAccountAnswer('accounts.hostSignInWait', BIA, {}, signedIn('f1', [account('acc-z', 1_400)]))
-  expect(eductClaudeAccountOf('ana')).toBeNull()
-  const made = [account('acc-old', 500), account('acc-adm', 1_200), account('acc-new', 1_500)]
-  const shown = eductAccountAnswer('accounts.hostSignInWait', ANA, {}, signedIn('f1', made))
-  expect(eductClaudeAccountOf('ana')).toBe('acc-new')
-  expect(shown).toMatchObject({ claude: { accounts: [account('acc-new', 1_500)] } })
-})
-
-it('gives nothing from a sign-in that ended, or whose newest account is older than it', async () => {
-  eductAccountAnswer('accounts.hostSignInStart', ANA, START, { flowId: 'f1' })
-  eductAccountAnswer('accounts.hostSignInWait', ANA, {}, { flowId: 'f1', phase: 'failed' })
-  eductAccountAnswer(
-    'accounts.hostSignInWait',
-    ANA,
-    {},
-    signedIn('f1', [account('acc-new', 1_500)])
-  )
-  expect(eductClaudeAccountOf('ana')).toBeNull()
-  eductAccountAnswer('accounts.hostSignInStart', ANA, START, { flowId: 'f2' })
-  eductAccountAnswer('accounts.hostSignInWait', ANA, {}, signedIn('f2', [account('acc-old', 500)]))
-  expect(eductClaudeAccountOf('ana')).toBeNull()
-})
-
-it('gives nothing for a sign-in again to an account', async () => {
-  await bindEductClaudeAccount('ana', 'acc-ana')
-  const again = { provider: 'claude', accountId: 'acc-ana' }
-  eductAccountAnswer('accounts.hostSignInStart', ANA, again, { flowId: 'f2' })
-  eductAccountAnswer(
-    'accounts.hostSignInWait',
-    ANA,
-    {},
-    signedIn('f2', [account('acc-pool', 1_500)])
-  )
-  expect(eductClaudeAccountOf('ana')).toBe('acc-ana')
 })

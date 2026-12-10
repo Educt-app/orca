@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
+import { HostAccountSignInFlows } from '../../runtime/agent-session/environment/host-account-sign-in-flows'
 import { resetEductAudit } from '../audit/educt-audit.test-fixture'
 import { eductAccountsStream } from '../accounts/educt-account-stream'
 import {
@@ -91,4 +92,15 @@ it("streams a member's accounts with only their own Claude account", async () =>
   expect(JSON.stringify(events)).toContain('acc-ana')
   expect(JSON.stringify(events)).not.toContain('acc-bia')
   expect(JSON.stringify(events)).not.toContain('host@educt.app')
+})
+
+it("names the starting device as the sign-in's owner while its login runs", async () => {
+  let owner: string | undefined
+  const flows: HostAccountSignInFlows = new HostAccountSignInFlows(async () => {
+    owner = flows.activeFlow()?.owner
+    return {}
+  }, 'darwin')
+  const { flowId } = flows.start('device-ana', 'claude')
+  expect(owner).toBe('device-ana')
+  await flows.wait('device-ana', flowId, 0)
 })

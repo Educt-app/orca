@@ -1,12 +1,7 @@
 // Educt fork: a person's side of the server's agent accounts. A member signs in and removes only
 // their own Claude account, and every account answer they get shows that one alone.
 import type { EductUser } from '../users/educt-users-file'
-import {
-  bindEductClaudeAccount,
-  eductLiveClaudeAccountOf,
-  eductPersonOfClaudeAccount,
-  unbindEductClaudeAccount
-} from './educt-claude-accounts'
+import { eductLiveClaudeAccountOf, unbindEductClaudeAccount } from './educt-claude-accounts'
 
 // Each flow already answers only the device that started it.
 const OWN_SIGN_IN_FLOW: ReadonlySet<string> = new Set([
@@ -41,12 +36,6 @@ const SERVER_USAGE = [
   'muse',
   'deepseek'
 ]
-
-// First-account sign-ins by flow: whose, and when they started (the newest kept).
-const firstSignIns = new Map<string, { userId: string; startedAt: number }>()
-const KEPT_SIGN_INS = 100
-
-const SETTLED: ReadonlySet<unknown> = new Set(['signedIn', 'failed', 'cancelled'])
 
 function fieldsOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? { ...value } : {}
@@ -97,34 +86,6 @@ function ownUsage(rateLimits: unknown, own: string | null, ownSelected: boolean)
     inactiveClaudeAccounts: inactive.filter((entry) => own && fieldsOf(entry).accountId === own),
     inactiveCodexAccounts: [],
     ...('antigravityAccounts' in fields ? { antigravityAccounts: [] } : {})
-  }
-}
-
-/** `user`'s first-account sign-in, as its own flow answers them: ended, its record goes; signed
- *  in, the account it made becomes theirs. Every Claude account change on the host waits for the one
- *  before it, so the newest account the flow's own result lists is the one it made. */
-function claimSignedInAccount(user: EductUser, answer: unknown): void {
-  const status = fieldsOf(answer)
-  const flowId = typeof status.flowId === 'string' ? status.flowId : ''
-  const flow = firstSignIns.get(flowId)
-  if (flow?.userId !== user.id || !SETTLED.has(status.phase)) {
-    return
-  }
-  firstSignIns.delete(flowId)
-  const state = fieldsOf(status.claude)
-  const made = (Array.isArray(state.accounts) ? state.accounts : [])
-    .map(fieldsOf)
-    .sort((a, b) => Number(b.createdAt) - Number(a.createdAt))[0]
-  if (
-    status.phase === 'signedIn' &&
-    typeof made?.id === 'string' &&
-    Number(made.createdAt) >= flow.startedAt &&
-    !eductPersonOfClaudeAccount(made.id) &&
-    !eductLiveClaudeAccountOf(user.id)
-  ) {
-    bindEductClaudeAccount(user.id, made.id).catch((error: unknown) =>
-      console.error('[educt] the Claude account could not be given to its person:', error)
-    )
   }
 }
 
@@ -183,8 +144,9 @@ export function eductOwnClaudeSelected(
   return own !== null && fieldsOf(snapshot.claude).activeAccountId === own
 }
 
-/** An `accounts.*` answer for `user`: a first-account sign-in is noted so its account becomes
- *  theirs, a removal frees the account, and what comes back shows only what they may see. */
+/** An `accounts.*` answer for `user`: a removal frees the account, and what comes back shows only
+ *  what they may see. A first-account sign-in's account becomes theirs elsewhere
+ *  (educt-claude-sign-in.ts). */
 export function eductAccountAnswer(
   method: string,
   user: EductUser | null | undefined,
@@ -192,20 +154,6 @@ export function eductAccountAnswer(
   answer: unknown
 ): unknown {
   const fields = fieldsOf(params)
-  const first = fields.provider === 'claude' && !fields.accountId
-  const flowId = fieldsOf(answer).flowId
-  if (method === 'accounts.hostSignInStart' && user && first && typeof flowId === 'string') {
-    if (!eductLiveClaudeAccountOf(user.id)) {
-      firstSignIns.delete(flowId)
-      firstSignIns.set(flowId, { userId: user.id, startedAt: Date.now() })
-      if (firstSignIns.size > KEPT_SIGN_INS) {
-        firstSignIns.delete(firstSignIns.keys().next().value ?? '')
-      }
-    }
-  }
-  if (user && OWN_SIGN_IN_FLOW.has(method)) {
-    claimSignedInAccount(user, answer)
-  }
   if (method === 'accounts.removeClaude' && typeof fields.accountId === 'string') {
     unbindEductClaudeAccount(fields.accountId).catch((error: unknown) =>
       console.error('[educt] the removed Claude account is still on its person:', error)
@@ -218,8 +166,4 @@ export function eductAccountAnswer(
  *  member's or a reader's to see. */
 export function eductAccountUsageFor(user: EductUser | null | undefined, answer: unknown): unknown {
   return !user || user.role === 'admin' ? answer : { status: 'unsupported' }
-}
-
-export function resetEductSignIns(): void {
-  firstSignIns.clear()
 }
