@@ -2,6 +2,7 @@
 // header row followed (unless folded) by its bots and rooms in the section's order; the entries in
 // no folder follow, and only they drag, in their own order. An entry the sidebar must reveal opens
 // its folder.
+import { useEductMeOn } from '../people/educt-me'
 import React, { type ReactNode } from 'react'
 import { ChevronRight, Folder, FolderOpen, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import {
@@ -117,6 +118,7 @@ export function useEductBotFolderRows<E extends EductFolderableEntry>(
 } {
   const hostIds = [...new Set(entries.map((entry) => ownerOf(entry).hostId))]
   const { hosts, collapsed } = useEductHostFolders(hostIds)
+  useEductMeOn(hostIds)
   const { rootEntries, rows } = eductFolderRows(
     entries,
     hosts,

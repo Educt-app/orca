@@ -32454,6 +32454,12 @@
     }
   },
   "educt": {
+    "authorFilter": {
+      "everyone": "Todos",
+      "label": "Filtrar por autor",
+      "server": "Servidor",
+      "you": "Você"
+    },
     "botFolders": {
       "cancel": "Cancelar",
       "collapse": "Recolher {{name}}",

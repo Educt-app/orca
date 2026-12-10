@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useEductViewerAccount } from '@/educt/people/educt-me'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemEventAssignee,
@@ -368,7 +368,8 @@ export function BotItemEventCard({
   const t = useTranslate()
   const botNames = useContext(BotItemBotNamesContext)
   const [openFields, setOpenFields] = useState<ReadonlySet<string>>(() => new Set())
-  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  // Educt fork: "You" is also this app's own person on the server.
+  const viewerAccountId = useEductViewerAccount(event.actor)
   // The Activity list leaves out a wait's end it can't read.
   if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
     return null

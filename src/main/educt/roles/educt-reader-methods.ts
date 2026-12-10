@@ -14,7 +14,7 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
   artifacts: 'getPublishedLink list',
   automation: 'list show',
   bitbucket: 'status',
-  bots: 'access.list activity avatar.read chatTree chats chats.search folders.list composio.app composio.apps composio.connections composio.eventsStatus composio.key composio.status googleSetup.read groups.list groups.read groups.turnRows import.sources items.list items.owner.list items.owner.show items.owner.status items.show list memory.history roster share.status share.view tidyUp.get tools.context tools.details tools.list tools.problems work.list',
+  bots: 'access.list activity avatar.read chatTree chats chats.search educt.me folders.list composio.app composio.apps composio.connections composio.eventsStatus composio.key composio.status googleSetup.read groups.list groups.read groups.turnRows import.sources items.list items.owner.list items.owner.show items.owner.status items.show list memory.history roster share.status share.view tidyUp.get tools.context tools.details tools.list tools.problems work.list',
   browser:
     'find get identity.get intercept.list readImage readPrintPdf screencast.unsubscribe snapshot wait',
   computer: 'capabilities',

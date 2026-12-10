@@ -13,7 +13,6 @@ import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotGroupTranscript } from './use-bot-group-transcript'
 import { useBotGroupRoomRead } from './use-bot-group-room-read'
 import {
-  botGroupOwnerMessageBlocks,
   botGroupRoom,
   findBotGroupRoom,
   type BotGroupMessage,
@@ -46,6 +45,9 @@ import {
   writeNativeChatDraftCache
 } from '../native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
+import { eductRoomPostRow } from '@/educt/people/educt-room-post'
+import { useEductRoomAuthorPosts } from '@/educt/author-filter/educt-author-filter'
+import { EductAuthorFilter } from '@/educt/author-filter/EductAuthorFilter'
 
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
@@ -157,6 +159,7 @@ export function BotGroupChat({
   const working =
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
   const [rows] = useState(() => new BotGroupTranscriptRows())
+  const shownPosts = useEductRoomAuthorPosts(roomId, messages)
   const ownerRows = useMemo(
     () =>
       new Map(
@@ -168,7 +171,7 @@ export function BotGroupChat({
                   {
                     id: message.id,
                     role: 'user',
-                    blocks: botGroupOwnerMessageBlocks(message),
+                    ...eductRoomPostRow(message),
                     timestamp: message.createdAt,
                     source: 'transcript',
                     ...(message.automationRun ? { automationRun: message.automationRun } : {})
@@ -308,6 +311,7 @@ export function BotGroupChat({
                   ref={follow.contentRef}
                   className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
                 >
+                  <EductAuthorFilter scope={roomId} placement="room" />
                   {data?.hasEarlier ? (
                     <Button variant="ghost" size="sm" onClick={loadEarlier}>
                       {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
@@ -328,7 +332,7 @@ export function BotGroupChat({
                       </p>
                     </div>
                   ) : (
-                    messages.map((message) => (
+                    shownPosts.map((message) => (
                       <div key={message.id} className="space-y-5 empty:hidden">
                         {message.detached ? null : ownerRows.has(message.id) ? (
                           <MessageRow
