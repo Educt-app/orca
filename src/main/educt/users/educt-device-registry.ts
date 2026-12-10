@@ -3,6 +3,7 @@ import type {
   DeviceEntry,
   DeviceKeyLookup
 } from '../../runtime/rpc/server/pairing/device-entry'
+import { loadEductClaudeAccounts } from '../accounts/educt-claude-accounts'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
 import { setEductAdmission } from './educt-admission'
 import { setEductAuditTarget } from '../audit/educt-audit'
@@ -29,6 +30,7 @@ export class EductDeviceRegistry extends DeviceRegistry {
 
   constructor(userDataPath: string, onRefused: (deviceIds: string[]) => void = () => {}) {
     super(userDataPath)
+    void loadEductClaudeAccounts()
     this.users = new EductUsersReader(eductUsersPath(userDataPath), (state) => {
       const refused = this.listDevices()
         .filter((device) => !this.admittedIn(state, device))

@@ -3,6 +3,7 @@
 // change the server's accounts, settings and pairing, and the credentials and outside sharing of its
 // bots. A reader only looks. What a turn's own person decides (its approvals, its stop) is in
 // educt-turn-gate.ts.
+import { eductOwnClaudeAccountCall } from '../accounts/educt-claude-account-views'
 import { TerminalStreamOpcode } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcMethodPermission } from '../../runtime/rpc/callers/rpc-method-permission'
@@ -151,6 +152,9 @@ export function eductRoleRefusal(
     return 'Este aparelho não está ligado a um usuário neste servidor.'
   }
   if (user.role === 'admin') {
+    return null
+  }
+  if (user.role === 'member' && eductOwnClaudeAccountCall(method, params, user.id)) {
     return null
   }
   if ((permission && ADMIN_PERMISSIONS.has(permission)) || ADMIN_METHODS.has(method)) {
