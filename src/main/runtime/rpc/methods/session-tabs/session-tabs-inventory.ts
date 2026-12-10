@@ -72,6 +72,7 @@ export async function subscribeSessionTabsInventory(
       context.clientKind,
       context.capabilitySource?.current ?? context.clientCapabilities,
       context.runtime,
+      // Educt fork: the device too, so the projection leaves out other people's private chats.
       { scope, deviceId: pairedDeviceId }
     ) as SessionTabsChange
   const emitChange = (projected: SessionTabsChange): void => {

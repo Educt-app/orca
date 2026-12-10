@@ -38,6 +38,7 @@ export type SendBotGroupMessageOptions = {
 export async function sendBotGroupMessage(
   groups: BotGroupRuntime,
   input: z.infer<typeof BotGroupSend>,
+  // Educt fork: the person who posted, kept on the post's author and told to remote members.
   options: SendBotGroupMessageOptions & { person?: { id: string; name: string } } = {}
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.

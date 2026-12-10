@@ -67,11 +67,6 @@ const TURN_RULES: Readonly<Record<string, TurnRule>> = {
     action: 'pular as perguntas do agente'
   },
   'agentSession.rewind': { sessionAt: 'envelope', running: true, action: 'voltar a conversa' },
-  'agentSession.switchProvider': {
-    sessionAt: 'envelope',
-    running: true,
-    action: 'trocar o agente'
-  },
   // The model, the effort, the permission mode: a turn's own approvals are its person's.
   'agentSession.setOption': {
     sessionAt: 'envelope',
