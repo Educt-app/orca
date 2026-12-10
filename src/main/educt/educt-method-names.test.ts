@@ -11,7 +11,7 @@ import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from '../runtime/rpc/methods/lazy-
 const AUDIT_ACTIONS: ReadonlySet<string> = new Set(['agent.pr', 'agent.push', 'terminal.typed'])
 
 it('names only methods upstream registers', async () => {
-  const registered = new Set(ALL_RPC_METHODS.map(({ name }) => name))
+  const registered = new Set<string>(ALL_RPC_METHODS.map(({ name }) => name))
   for (const group of LAZY_INTEGRATION_RPC_METHOD_GROUPS) {
     for (const { name } of await group.load()) {
       registered.add(name)
