@@ -12,6 +12,7 @@ import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
+import { eductUpstreamUpdaterRuns } from '../../educt/desktop/educt-desktop-updates'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   protected getUpdateStatus(): UpdateStatus {
@@ -19,7 +20,8 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   }
 
   protected getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
-    if (!app.isPackaged) {
+    // Educt fork: off in the Educt build, which isn't signed (educt-desktop-updates.ts).
+    if (!app.isPackaged || !eductUpstreamUpdaterRuns()) {
       return {
         installMode: this.updateInstallMode,
         automatic: false,

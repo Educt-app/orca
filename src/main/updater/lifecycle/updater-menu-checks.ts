@@ -11,6 +11,7 @@ import { UpdaterCodedError } from './updater-coded-error'
 import { UpdaterScheduling } from './updater-scheduling'
 import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state'
 import type { UpdateCheckVariant } from './updater-types'
+import { eductUpstreamUpdaterRuns } from '../../educt/desktop/educt-desktop-updates'
 
 export abstract class UpdaterMenuChecks extends UpdaterScheduling {
   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
@@ -24,7 +25,8 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     ) {
       return
     }
-    if (!app.isPackaged) {
+    // Educt fork: off in the Educt build, which isn't signed (educt-desktop-updates.ts).
+    if (!app.isPackaged || !eductUpstreamUpdaterRuns()) {
       this.sendStatus({ state: 'not-available', userInitiated: true })
       return
     }

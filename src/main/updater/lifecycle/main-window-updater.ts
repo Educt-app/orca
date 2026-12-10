@@ -23,6 +23,7 @@ import type {
   watchEmergencyUpdateFloor
 } from '../releases/updater-emergency-policy'
 import type { applyEmergencyUpdateFloor } from '../releases/updater-release-policy'
+import { eductWatchReleases } from '../../educt/desktop/educt-desktop-updates'
 
 const UPDATER_SETUP_FALLBACK_MS = 15_000
 // The cold electron-updater load must not compete with the first window's other deferred startup work.
@@ -141,6 +142,9 @@ async function setupAutoUpdaterWithAppProxy(
   nativeSettings: NativeSettingsProjection,
   options?: UpdaterSetupHooks
 ): Promise<void> {
+  // Educt fork: the Educt build tells of its own new versions, whatever upstream's updater does
+  // (educt-desktop-updates.ts).
+  eductWatchReleases()
   const [
     updaterService,
     { applyProxyToElectronUpdaterSession },

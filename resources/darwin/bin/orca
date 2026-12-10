@@ -40,6 +40,8 @@ fi
 
 CONTENTS="$APP_PATH/Contents"
 ELECTRON="$CONTENTS/MacOS/Orca"
+# Educt fork: the Educt build ("Orca Dev") names its executable after itself.
+[ -x "$ELECTRON" ] || ELECTRON="$CONTENTS/MacOS/Orca Dev"
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
 
 export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"
