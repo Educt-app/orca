@@ -8,10 +8,12 @@ import {
 } from '../lifecycle/updater-state'
 import { isTeamUpdatesDisabled, type TeamUpdatePolicy } from '../releases/updater-release-policy'
 import { UpdaterBuildSelection } from '../releases/updater-build-selection'
+import { eductUpstreamUpdaterRuns } from '../../educt/desktop/educt-desktop-updates'
 
 export abstract class UpdaterNudge extends UpdaterBuildSelection {
   protected async checkForUpdateNudge(): Promise<void> {
-    if (!app.isPackaged) {
+    // Educt fork: off in the Educt build, which isn't signed (educt-desktop-updates.ts).
+    if (!app.isPackaged || !eductUpstreamUpdaterRuns()) {
       return
     }
     if (this.nudgeCheckInFlight) {

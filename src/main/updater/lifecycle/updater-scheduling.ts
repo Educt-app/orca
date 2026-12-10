@@ -10,6 +10,7 @@ import {
 } from './updater-state'
 import { UpdaterCheckFailure } from './updater-check-failure'
 import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
+import { eductUpstreamUpdaterRuns } from '../../educt/desktop/educt-desktop-updates'
 
 export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   protected getAutomaticRetryInterval(): number {
@@ -82,7 +83,8 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     ) {
       return false
     }
-    if (!app.isPackaged) {
+    // Educt fork: off in the Educt build, which isn't signed (educt-desktop-updates.ts).
+    if (!app.isPackaged || !eductUpstreamUpdaterRuns()) {
       this.sendStatus({ state: 'not-available' })
       return false
     }

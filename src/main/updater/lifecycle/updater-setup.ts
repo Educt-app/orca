@@ -37,6 +37,7 @@ import type {
   UpdateInstallTrigger
 } from './updater-state'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { eductUpstreamUpdaterRuns } from '../../educt/desktop/educt-desktop-updates'
 
 export type UpdaterSetupOptions = {
   getMainWindow?: () => BrowserWindow | null
@@ -194,7 +195,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       })
     }
 
-    if (!app.isPackaged) {
+    // Educt fork: off in the Educt build, which isn't signed (educt-desktop-updates.ts).
+    if (!app.isPackaged || !eductUpstreamUpdaterRuns()) {
       return
     }
 
