@@ -1,4 +1,9 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
+import {
+  eductClaudeLaunchAccount,
+  eductClaudeLaunchPin,
+  eductTurnAccount
+} from '../../../educt/accounts/educt-turn-accounts'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
@@ -150,16 +155,21 @@ export function claudeStructuredLaunchPart(
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
     // Overlap the version probe with remaining launch preparation.
     const probeEnv = await claudeProbeEnvAsync(sources)
+    // Educt fork: the turn's person's account, read once for the whole launch.
+    const eductAccount = eductTurnAccount(record.sessionId)
     const probeLaunch = {
       command: sources.command,
       prefixArgs: sources.prefixArgs,
       cwd,
-      env: await withClaudeLaunchAccountPin(
-        router,
-        probeEnv,
-        accountHome.path,
-        followDesktopSelection
-      )
+      // Educt fork: flag checks ask as the turn's person's account (educt-turn-accounts.ts).
+      env:
+        eductClaudeLaunchPin(eductAccount, router, probeEnv) ??
+        (await withClaudeLaunchAccountPin(
+          router,
+          probeEnv,
+          accountHome.path,
+          followDesktopSelection
+        ))
     }
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
@@ -226,12 +236,10 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection
-    )
+    // Educt fork: the turn runs on its person's Claude account (educt-turn-accounts.ts).
+    const accountRecipe =
+      (await eductClaudeLaunchAccount(eductAccount, router, baseEnv)) ??
+      (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }

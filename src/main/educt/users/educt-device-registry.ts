@@ -30,7 +30,7 @@ export class EductDeviceRegistry extends DeviceRegistry {
 
   constructor(userDataPath: string, onRefused: (deviceIds: string[]) => void = () => {}) {
     super(userDataPath)
-    void loadEductClaudeAccounts()
+    loadEductClaudeAccounts()
     this.users = new EductUsersReader(eductUsersPath(userDataPath), (state) => {
       const refused = this.listDevices()
         .filter((device) => !this.admittedIn(state, device))

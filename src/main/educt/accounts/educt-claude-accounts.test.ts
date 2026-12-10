@@ -13,9 +13,10 @@ import {
   unbindEductClaudeAccount
 } from './educt-claude-accounts'
 import {
+  eductAccountAnswer,
   eductAccountsFor,
-  eductClaimSignedInAccount,
-  eductOwnClaudeAccountCall
+  eductOwnClaudeAccountCall,
+  resetEductSignIns
 } from './educt-claude-account-views'
 
 const ANA = { id: 'ana', name: 'Ana', role: 'member' as const }
@@ -23,13 +24,15 @@ const ADM = { id: 'adm', name: 'Admin', role: 'admin' as const }
 let dir: string
 
 function account(id: string, createdAt: number): Record<string, unknown> {
+  return { id, email: `${id}@educt.app`, createdAt }
+}
+
+function signedIn(flowId: string, accounts: Record<string, unknown>[]): Record<string, unknown> {
   return {
-    id,
-    email: `${id}@educt.app`,
-    authMethod: 'subscription-oauth',
-    createdAt,
-    updatedAt: createdAt,
-    lastAuthenticatedAt: createdAt
+    flowId,
+    phase: 'signedIn',
+    provider: 'claude',
+    claude: { accounts, activeAccountId: null }
   }
 }
 
@@ -37,9 +40,12 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'educt-claude-accounts-'))
   setEductClaudeAccountsFolder(() => dir)
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.useFakeTimers({ now: 1_000, toFake: ['Date'] })
 })
 
 afterEach(() => {
+  resetEductSignIns()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   removeTreeSync(dir)
 })
@@ -51,86 +57,104 @@ it('keeps one account per person, and an account on one person', async () => {
   expect(eductClaudeAccountOf('ana')).toBeNull()
   expect(eductClaudeAccountOf('bia')).toBe('acc-2')
   await unbindEductClaudeAccount('acc-2')
-  setEductClaudeAccountsFolder(() => dir)
-  await loadEductClaudeAccounts()
-  expect(JSON.parse(readFileSync(join(dir, EDUCT_CLAUDE_ACCOUNTS_FILENAME), 'utf8'))).toEqual({
-    people: {}
-  })
+  loadEductClaudeAccounts()
+  const file = readFileSync(join(dir, EDUCT_CLAUDE_ACCOUNTS_FILENAME), 'utf8')
+  expect(JSON.parse(file)).toEqual({ people: {} })
 })
 
 it('writes nothing over a file it could not read', async () => {
   writeFileSync(join(dir, EDUCT_CLAUDE_ACCOUNTS_FILENAME), '{ not json')
-  await loadEductClaudeAccounts()
+  loadEductClaudeAccounts()
   await expect(bindEductClaudeAccount('ana', 'acc-1')).rejects.toThrow('não pôde ser lido')
   expect(readFileSync(join(dir, EDUCT_CLAUDE_ACCOUNTS_FILENAME), 'utf8')).toBe('{ not json')
 })
 
-it('lets a member sign in and remove only their own Claude account', async () => {
+it('lets a member sign in for a first account or again to theirs, and remove only theirs', async () => {
+  const may = (method: string, params: unknown) => eductOwnClaudeAccountCall(method, params, 'ana')
+  expect(may('accounts.hostSignInStart', { provider: 'claude' })).toBe(true)
   await bindEductClaudeAccount('ana', 'acc-ana')
-  expect(eductOwnClaudeAccountCall('accounts.hostSignInStart', { provider: 'claude' }, 'ana')).toBe(
-    true
-  )
-  expect(
-    eductOwnClaudeAccountCall(
-      'accounts.hostSignInStart',
-      { provider: 'claude', accountId: 'acc-ana' },
-      'ana'
-    )
-  ).toBe(true)
-  expect(
-    eductOwnClaudeAccountCall(
-      'accounts.hostSignInStart',
-      { provider: 'claude', accountId: 'acc-bia' },
-      'ana'
-    )
-  ).toBe(false)
-  expect(eductOwnClaudeAccountCall('accounts.hostSignInStart', { provider: 'codex' }, 'ana')).toBe(
-    false
-  )
-  expect(eductOwnClaudeAccountCall('accounts.removeClaude', { accountId: 'acc-ana' }, 'ana')).toBe(
-    true
-  )
-  expect(eductOwnClaudeAccountCall('accounts.removeClaude', { accountId: 'acc-bia' }, 'ana')).toBe(
-    false
-  )
-  expect(eductOwnClaudeAccountCall('accounts.selectClaude', { accountId: 'acc-ana' }, 'ana')).toBe(
-    false
-  )
+  expect(may('accounts.hostSignInStart', { provider: 'claude' })).toBe(false)
+  expect(may('accounts.hostSignInStart', { provider: 'claude', accountId: 'acc-ana' })).toBe(true)
+  expect(may('accounts.hostSignInStart', { provider: 'claude', accountId: 'acc-bia' })).toBe(false)
+  expect(may('accounts.hostSignInStart', { provider: 'codex' })).toBe(false)
+  expect(may('accounts.removeClaude', { accountId: 'acc-ana' })).toBe(true)
+  expect(may('accounts.removeClaude', { accountId: 'acc-bia' })).toBe(false)
+  expect(may('accounts.selectClaude', { accountId: 'acc-ana' })).toBe(false)
 })
 
-it('shows a member their own Claude account alone, and an admin everything', async () => {
+it('shows a member their own Claude account and its usage alone, and an admin everything', async () => {
   await bindEductClaudeAccount('ana', 'acc-ana')
   const snapshot = {
     claude: {
       accounts: [account('acc-ana', 1), account('acc-bia', 2)],
       activeAccountId: 'acc-bia',
+      activeAccountIdsByRuntime: { host: 'acc-bia' },
       systemDefaultEmail: 'host@educt.app'
     },
-    codex: { accounts: [account('codex-1', 1)], activeAccountId: 'codex-1' }
+    codex: { accounts: [account('codex-1', 1)], activeAccountId: 'codex-1' },
+    opencode: { accounts: [account('oc-1', 1)] },
+    rateLimits: {
+      claude: { usage: 'bia' },
+      codex: { usage: 'codex' },
+      inactiveClaudeAccounts: [{ accountId: 'acc-ana' }, { accountId: 'acc-bia' }],
+      inactiveCodexAccounts: [{ accountId: 'codex-1' }]
+    }
   }
   expect(eductAccountsFor(ANA, { type: 'ready', snapshot })).toEqual({
     type: 'ready',
     snapshot: {
       claude: { accounts: [account('acc-ana', 1)], activeAccountId: 'acc-ana' },
-      codex: { accounts: [], activeAccountId: null }
+      codex: { accounts: [], activeAccountId: null },
+      rateLimits: {
+        claude: null,
+        codex: null,
+        inactiveClaudeAccounts: [{ accountId: 'acc-ana' }],
+        inactiveCodexAccounts: []
+      }
     }
+  })
+  const delta = {
+    type: 'usageDelta',
+    updates: [
+      { provider: 'claude', accountId: 'acc-ana' },
+      { provider: 'claude', accountId: 'acc-bia' },
+      { provider: 'claude', accountId: null }
+    ]
+  }
+  expect(eductAccountsFor(ANA, delta)).toEqual({
+    type: 'usageDelta',
+    updates: [{ provider: 'claude', accountId: 'acc-ana' }]
   })
   expect(eductAccountsFor(ADM, snapshot)).toBe(snapshot)
   expect(eductAccountsFor(undefined, snapshot)).toBe(snapshot)
 })
 
-it('gives the person who signed in the newest account no one has', async () => {
+it('gives the person the account their first sign-in made, once, from whatever they are sent next', async () => {
   await bindEductClaudeAccount('bia', 'acc-bia')
-  const status = {
-    phase: 'signedIn',
-    provider: 'claude',
+  eductAccountAnswer('accounts.hostSignInStart', ANA, { provider: 'claude' }, { flowId: 'f1' })
+  // Their device was away when the sign-in finished; the next account list they get carries it.
+  const listed = {
     claude: {
-      accounts: [account('acc-old', 1), account('acc-bia', 3), account('acc-new', 2)],
+      accounts: [account('acc-old', 500), account('acc-bia', 2_000), account('acc-new', 1_500)],
       activeAccountId: null
     }
   }
-  eductClaimSignedInAccount(ANA, status)
+  const shown = eductAccountAnswer('accounts.list', ANA, {}, listed)
   expect(eductClaudeAccountOf('ana')).toBe('acc-new')
-  eductClaimSignedInAccount(ANA, { ...status, phase: 'waiting' })
-  expect(eductClaudeAccountOf('bia')).toBe('acc-bia')
+  expect(shown).toMatchObject({ claude: { accounts: [account('acc-new', 1_500)] } })
+  eductAccountAnswer('accounts.hostSignInWait', ANA, {}, signedIn('f1', [account('acc-x', 3_000)]))
+  expect(eductClaudeAccountOf('ana')).toBe('acc-new')
+})
+
+it('gives nothing for a sign-in again to an account', async () => {
+  await bindEductClaudeAccount('ana', 'acc-ana')
+  const again = { provider: 'claude', accountId: 'acc-ana' }
+  eductAccountAnswer('accounts.hostSignInStart', ANA, again, { flowId: 'f2' })
+  eductAccountAnswer(
+    'accounts.hostSignInWait',
+    ANA,
+    {},
+    signedIn('f2', [account('acc-pool', 1_500)])
+  )
+  expect(eductClaudeAccountOf('ana')).toBe('acc-ana')
 })

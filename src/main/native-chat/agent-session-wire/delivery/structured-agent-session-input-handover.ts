@@ -2,6 +2,7 @@ import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
 } from './structured-agent-session-fresh-input-admission'
+import { eductHandingOver } from '../../../educt/accounts/educt-turn-accounts'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -179,6 +180,7 @@ export async function beginStructuredAgentSessionInputHandover(
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
+              await eductHandingOver(sessionId, next)
               const acquire =
                 reason === 'tools'
                   ? await toolsDue()

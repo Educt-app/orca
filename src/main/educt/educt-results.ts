@@ -1,7 +1,7 @@
 // Educt fork: an answer on its way to a paired device, as its person may see it (the bots and chats
 // they reach, who wrote each room post, their own marks on the bots' items, who changed a bot's
 // memory), and the private chat a create made once the chats were on.
-import { eductAccountAnswer } from './accounts/educt-claude-account-views'
+import { eductAccountAnswer, eductAccountUsageFor } from './accounts/educt-claude-account-views'
 import { resolveRpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 import { eductChatListFor, eductClaimCreatedChat, eductTabsFor } from './chats/educt-chat-privacy'
 import { eductBotsWithOwnMarks } from './items/educt-item-marks'
@@ -62,6 +62,9 @@ export function eductAfterResult(
   }
   if (BOT_RECORDS.has(methodName)) {
     return eductBotsWithOwnMarks(caller, listed)
+  }
+  if (methodName === 'agentSession.accountUsage') {
+    return eductAccountUsageFor(eductRoleUserOf(caller), listed)
   }
   if (methodName.startsWith('accounts.')) {
     return eductAccountAnswer(methodName, eductRoleUserOf(caller), params, listed)

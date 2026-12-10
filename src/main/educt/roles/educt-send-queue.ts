@@ -1,6 +1,7 @@
 // Educt fork: where a person's message goes when a turn is running in the chat. It joins the turn only
 // when the turn is one their own message opened, or when the chat's bot lets messages join anyone's
 // (`busy: steer` in educt-users.json); otherwise it waits in the queue.
+import { eductUsersOnNow } from '../users/educt-device-registry'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { eductStampedUser } from '../audit/educt-audit-asker'
@@ -17,6 +18,10 @@ export function eductQueueRule(
   sessionId: string
 ): { eductQueue?: (work: RunningWork | null | undefined) => boolean } {
   const user = eductRoleUserOf(caller)
+  if (caller?.kind === 'desktop' && eductUsersOnNow()) {
+    // The server's own window: it waits behind a person's turn, which runs on their account.
+    return { eductQueue: (work) => eductStampedUser(work?.activeTurnOpener() ?? null) !== null }
+  }
   if (!user || eductBotPolicy(eductBotOfSession(sessionId)).busy === 'steer') {
     return {}
   }

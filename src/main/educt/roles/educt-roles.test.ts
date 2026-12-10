@@ -156,6 +156,9 @@ describe('Educt roles', () => {
     // With no turn running the send starts one; marked to wait, it still never joins one that
     // starts while it is admitted.
     expect([bia(work(false, 'ana')), bia(null)]).toEqual([true, true])
-    expect(eductQueueRule({ kind: 'desktop' }, 's1')).toEqual({})
+    // The server's own window waits behind a person's turn, which runs on their Claude account.
+    const server = eductQueueRule({ kind: 'desktop' }, 's1').eductQueue
+    expect(server?.(work(true, 'ana'))).toBe(true)
+    expect(server?.(work(true, null))).toBe(false)
   })
 })

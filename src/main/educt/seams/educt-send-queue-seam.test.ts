@@ -128,13 +128,13 @@ describe('Educt seam: a person’s send during a turn', () => {
     expect(eductQueue?.(turnOpenedBy(devices.bia ?? '', 'bia'))).toBe(false)
   })
 
-  it("joins anyone's turn when the chat's bot says busy: steer", async () => {
+  it("waits behind another person's turn even when the chat's bot says busy: steer", async () => {
     const { as } = await eductRolesServer(dir, true, { team: { busy: 'steer' } })
     const sent = chatHost()
     expect(await sends(as('bia'))).toMatchObject({ ok: true })
 
     expect(sent).toHaveLength(1)
-    expect(sent[0]).not.toHaveProperty('eductQueue')
+    expect(sent[0]).toHaveProperty('eductQueue')
   })
 
   it('sends as upstream while users are off', async () => {

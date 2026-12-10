@@ -249,15 +249,16 @@ describe('Educt access per bot', () => {
     })
     const turn = (who: string, method: string, sessionId: string, extra: RequestFields = {}) =>
       eductTurnRefusal(method, as(who), { envelope: { sessionId }, ...extra })
-    // Any member decides for the team bot's turns; its messages join anyone's turn.
+    // Any member decides for the team bot's turns; `busy: steer` no longer lets a message join
+    // another person's turn, which runs on that person's Claude account.
     expect(
       await turn('bia', 'agentSession.respondToApproval', 'chat-team', { itemId: 'ask' })
     ).toBeNull()
     expect(await turn('bia', 'agentSession.cancel', 'chat-team')).toBeNull()
     expect(
       await turn('bia', 'agentSession.queuedMessageSend', 'chat-team', { messageId: 'q-bia' })
-    ).toBeNull()
-    expect(eductQueueRule(as('bia'), 'chat-team')).toEqual({})
+    ).toContain('espera na fila')
+    expect(eductQueueRule(as('bia'), 'chat-team')).toHaveProperty('eductQueue')
     // The approval rule is for answers and stops: deleting or rewinding stays with who asked.
     expect(
       await eductTurnRefusal('agentSession.delete', as('bia'), { sessionId: 'chat-team' })

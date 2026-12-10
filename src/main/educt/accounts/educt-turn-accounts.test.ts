@@ -1,0 +1,187 @@
+// Educt fork: which Claude account each turn starts on, from the message the delivery hands over.
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
+import { resetEductAudit } from '../audit/educt-audit.test-fixture'
+import { eductRolesServer } from '../roles/educt-roles.test-fixture'
+import { bindEductClaudeAccount, setEductClaudeAccountsFolder } from './educt-claude-accounts'
+
+const journal = vi.hoisted(() => ({
+  rows: new Map<string, unknown>(),
+  last: { row: null as unknown }
+}))
+vi.mock(
+  '../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  async (original) => ({
+    ...(await original<object>()),
+    getStructuredAgentSessionHost: () => ({
+      journalReads: async () => ({
+        itemDetail: async (id: string) => journal.rows.get(id) ?? null,
+        promptItem: async () => journal.last.row
+      })
+    })
+  })
+)
+vi.mock('../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
+  getClaudeProfileRouter: () => ({
+    accountHome: (id: string) => `/homes/${id}`,
+    savedAccount: (id: string) => (id === 'acc-gone' ? undefined : { id })
+  })
+}))
+
+const {
+  EDUCT_NO_CLAUDE_ACCOUNT,
+  eductClaudeLaunchAccount,
+  eductClaudeLaunchPin,
+  eductHandingOver,
+  eductTurnAccount,
+  eductTurnAccountHome,
+  resetEductTurnAccounts
+} = await import('./educt-turn-accounts')
+
+const ROUTER = {
+  accountHome: (id: string) => `/homes/${id}`,
+  prepareAccount: async (id: string) => `/homes/${id}`,
+  accountUsagePreparation: (id: string) => ({
+    configDir: `/homes/${id}`,
+    envPatch: { CLAUDE_CONFIG_DIR: `/homes/${id}` },
+    provenance: `profile:${id}`
+  })
+}
+let dir: string
+let devices: Record<string, string>
+
+function row(id: string, body: Partial<AgentJournalMessageItem>): AgentJournalRenderItem {
+  return {
+    itemId: agentJournalSubmissionKey(id),
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }], ...body }
+  }
+}
+
+function sent(id: string, body: Partial<AgentJournalMessageItem>): AgentJournalSubmission {
+  const written = row(id, body)
+  journal.rows.set(written.itemId, written)
+  return {
+    clientMessageId: id,
+    fence: 1,
+    payloadFingerprint: id,
+    dispatchState: 'pending',
+    providerItemId: null,
+    reason: null,
+    submittedAt: 1,
+    resolvedAt: null
+  }
+}
+
+function typedBy(person: string, stamp: string | null = person): Partial<AgentJournalMessageItem> {
+  const deviceId = devices[person] ?? ''
+  return stamp === null
+    ? { typedBy: { by: 'device', deviceId, account: person, own: false } }
+    : {
+        typedBy: {
+          by: 'device',
+          deviceId,
+          account: person,
+          accountId: `educt:${stamp}`,
+          own: false
+        }
+      }
+}
+
+const home = (purpose: 'read' | 'identity' = 'read') =>
+  eductTurnAccountHome('claude', 'chat', purpose)
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'educt-turn-accounts-'))
+  setEductClaudeAccountsFolder(() => dir)
+  await bindEductClaudeAccount('ana', 'acc-ana')
+  await bindEductClaudeAccount('bia', 'acc-bia')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  devices = (await eductRolesServer(dir)).devices
+})
+
+afterEach(() => {
+  resetEductTurnAccounts()
+  resetEductAudit()
+  journal.rows.clear()
+  journal.last.row = null
+  vi.restoreAllMocks()
+  removeTreeSync(dir)
+})
+
+it("starts each turn on the Claude account of whoever's message it is", async () => {
+  await eductHandingOver('chat', sent('m1', typedBy('ana')))
+  const env: Record<string, string> = {}
+  expect(await eductClaudeLaunchAccount(eductTurnAccount('chat'), ROUTER, env)).toEqual({
+    route: 'managed',
+    accountId: 'acc-ana',
+    home: '/homes/acc-ana'
+  })
+  expect(env.CLAUDE_CONFIG_DIR).toBe('/homes/acc-ana')
+  expect(home()).toMatchObject({ path: '/homes/acc-ana' })
+  await eductHandingOver('chat', sent('m2', typedBy('bia')))
+  expect(home()).toMatchObject({ path: '/homes/acc-bia' })
+  expect(eductClaudeLaunchPin(eductTurnAccount('chat'), ROUTER, {})?.CLAUDE_CONFIG_DIR).toBe(
+    '/homes/acc-bia'
+  )
+})
+
+it("runs a 'send all' batch on its device's person, and refuses a message whose device changed hands", async () => {
+  await eductHandingOver('chat', sent('batch', typedBy('ana', null)))
+  expect(home()).toMatchObject({ path: '/homes/acc-ana' })
+  await eductHandingOver('chat', sent('moved', typedBy('ana', 'bia')))
+  expect(eductTurnAccount('chat')).toBe('missing')
+})
+
+it('refuses the turn of a person with no Claude account, naming no home but to the retire check', async () => {
+  await eductHandingOver('chat', sent('m1', typedBy('adm')))
+  await expect(eductClaudeLaunchAccount(eductTurnAccount('chat'), ROUTER, {})).rejects.toThrow(
+    EDUCT_NO_CLAUDE_ACCOUNT
+  )
+  expect(home('read')).toBeNull()
+  expect(home('identity')).toMatchObject({ path: 'educt:no-claude-account' })
+})
+
+it("goes on for the chat's person after a continue the host wrote, and runs none after a restart", async () => {
+  await eductHandingOver('chat', sent('m1', typedBy('ana')))
+  await eductHandingOver('chat', sent('continue', {}))
+  expect(home()).toMatchObject({ path: '/homes/acc-ana' })
+  resetEductTurnAccounts()
+  await eductHandingOver('chat', sent('continue-2', {}))
+  expect(eductTurnAccount('chat')).toBe('missing')
+})
+
+it('takes an account removed from the server as none', async () => {
+  await bindEductClaudeAccount('ana', 'acc-gone')
+  await eductHandingOver('chat', sent('m1', typedBy('ana')))
+  expect(eductTurnAccount('chat')).toBe('missing')
+})
+
+it("leaves the server window's message to upstream", async () => {
+  await eductHandingOver('chat', sent('m1', typedBy('ana')))
+  await eductHandingOver('chat', sent('server', { typedBy: { by: 'host' } }))
+  expect(home()).toBeNull()
+  expect(await eductClaudeLaunchAccount(eductTurnAccount('chat'), ROUTER, {})).toBeNull()
+})
+
+it('leaves the launch to upstream while users are off', async () => {
+  const off = mkdtempSync(join(tmpdir(), 'educt-turn-accounts-off-'))
+  try {
+    await eductRolesServer(off, false)
+    await eductHandingOver('chat', sent('m1', typedBy('ana')))
+    expect(home()).toBeNull()
+  } finally {
+    removeTreeSync(off)
+  }
+})

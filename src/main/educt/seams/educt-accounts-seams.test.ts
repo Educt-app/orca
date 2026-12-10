@@ -59,7 +59,10 @@ it('lets a member sign in and remove only their own Claude account, and pick no 
   const { as } = await eductRolesServer(dir)
   const refusal = (method: string, params: unknown) =>
     eductRoleRefusal(method, 'accounts-admin', as('ana'), params)
-  expect(refusal('accounts.hostSignInStart', { provider: 'claude' })).toBeNull()
+  expect(
+    refusal('accounts.hostSignInStart', { provider: 'claude', accountId: 'acc-ana' })
+  ).toBeNull()
+  expect(refusal('accounts.hostSignInStart', { provider: 'claude' })).toContain('Só um admin')
   expect(refusal('accounts.hostSignInSubmitCode', { flowId: 'f', code: 'c' })).toBeNull()
   expect(refusal('accounts.removeClaude', { accountId: 'acc-ana' })).toBeNull()
   expect(refusal('accounts.removeClaude', { accountId: 'acc-bia' })).toContain('Só um admin')
