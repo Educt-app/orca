@@ -9,7 +9,10 @@ import { getOptionalServeBind, resolveServeBindValue } from '../runtime/commands
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/profile/metadata'
-import { eductServeDefaultUserDataPath } from '../educt/educt-desktop-data-folder'
+import {
+  eductServeDefaultUserDataPath,
+  eductServeServiceCommand
+} from '../educt/educt-desktop-data-folder'
 import {
   clearServeSupervisorBrake,
   readServeSupervisorBrake
@@ -128,7 +131,9 @@ export async function installServeService(
   requireManager(deps.platform)
   const spec = serviceSpec(deps, {
     ...options,
-    command: resolveServiceCommand(options.command, deps)
+    // Educt fork: Orca Dev's service runs Orca Dev's own launcher (educt-desktop-data-folder.ts).
+    command:
+      eductServeServiceCommand(options.command) ?? resolveServiceCommand(options.command, deps)
   })
   if (options.dryRun) {
     return { installed: false, dryRun: true, ...spec }
