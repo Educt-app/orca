@@ -8,6 +8,7 @@ import {
 } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runtimeAccessDeniedError } from '../connection/runtime-access-denied'
 import { RuntimeClientError } from '../connection/types'
+import { eductDesktopDataFolder } from '../../educt/educt-desktop-data-folder'
 
 export function readMetadata(userDataPath: string): RuntimeMetadata {
   const metadataPath = getRuntimeMetadataPath(userDataPath)
@@ -85,7 +86,8 @@ export function getPlatformUserDataPath(
   homeDir = homedir()
 ): string {
   if (platform === 'darwin') {
-    return join(homeDir, 'Library', 'Application Support', 'orca')
+    // Educt fork: the Educt build's own folder (educt-desktop-data-folder.ts).
+    return join(homeDir, 'Library', 'Application Support', eductDesktopDataFolder() ?? 'orca')
   }
   if (platform === 'win32') {
     const appData = process.env.APPDATA

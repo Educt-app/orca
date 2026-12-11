@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-/** Kept in step with EDUCT_DESKTOP_NAME in src/main/educt/desktop/educt-desktop-updates.ts. */
+/** Kept in step with EDUCT_DESKTOP_NAME in src/shared/educt/educt-desktop-name.ts. */
 export const EDUCT_DESKTOP_NAME = 'Orca Dev'
 const APP_ID = 'app.educt.orca'
 // The version of what the last full run built, for --skip-build to package it under.
