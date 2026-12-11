@@ -103,7 +103,7 @@ function removeUnpackedApp() {
     left = unpackedAppProcesses()
   } catch (error) {
     console.warn(
-      `[educt] ${UNPACKED_APP_DIR} kept: could not list processes (${error}). Delete it by hand.`
+      `[educt] ${UNPACKED_APP_DIR} kept: could not list processes (${error instanceof Error ? error.message : String(error)}). Delete it by hand.`
     )
     return
   }
