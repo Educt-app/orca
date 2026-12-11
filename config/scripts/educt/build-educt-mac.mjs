@@ -18,16 +18,12 @@ const BUILT_VERSION_FILE = resolve('out', 'educt-desktop-version.txt')
 // installed app, and a build rewrites it under a running one.
 const UNPACKED_APP_DIR = resolve('dist', 'mac')
 
-/** Whether an Orca Dev runs from the unpacked app the build is about to rewrite. */
+/** Whether an Orca Dev runs from the unpacked app the build is about to rewrite (or delete). */
 function unpackedAppRuns() {
-  try {
-    execFileSync('pgrep', ['-f', `${UNPACKED_APP_DIR}/${EDUCT_DESKTOP_NAME}.app/`], {
-      stdio: 'ignore'
-    })
-    return true
-  } catch {
-    return false
-  }
+  const app = `${UNPACKED_APP_DIR}/${EDUCT_DESKTOP_NAME}.app/`
+  return execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' })
+    .split('\n')
+    .some((command) => command.startsWith(app))
 }
 
 /** The Educt version for `base` (package.json) built at `when`: base-educt.YYYYMMDDHHMM. */
@@ -82,6 +78,20 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     writeFileSync(BUILT_VERSION_FILE, `${version} ${commit}\n`)
   }
   pnpm(['run', 'ensure:electron-runtime'])
+  try {
+    packageApp(version, commit)
+  } finally {
+    // The .dmg is what ships; the loose copy would only be opened by mistake.
+    if (unpackedAppRuns()) {
+      console.warn(`[educt] ${UNPACKED_APP_DIR} kept: an Orca Dev runs from it.`)
+    } else {
+      rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
+    }
+  }
+}
+
+/** The .dmg, from what the build left in out/. */
+function packageApp(version, commit) {
   pnpm(
     [
       'exec',
@@ -108,6 +118,4 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
       ORCA_LOCAL_BUILD_VERSION: version
     }
   )
-  // The .dmg is what ships; the loose copy would only be opened by mistake.
-  rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
 }

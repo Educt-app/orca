@@ -1,6 +1,7 @@
 // Educt fork: the Educt desktop app ("Orca Dev") keeps its data in a folder named after it, as
 // Electron names an app's folder, so the CLI it ships reaches that app and not the official Orca.
 import { accessSync, constants } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { EDUCT_DESKTOP_NAME } from '../../shared/educt/educt-desktop-name'
 import { getPackagedElectronExecutable } from '../runtime/app-launch/packaged-cli-interpreter'
@@ -31,23 +32,28 @@ export function eductServeDefaultUserDataPath(platformDefault: string): string {
 
 /** The command Orca Dev's server service runs when none is given: Orca Dev's own launcher
  *  (Contents/Resources/bin/orca), not the first `orca` on PATH, which may be the official app's.
- *  Refused when that launcher is missing or would not outlive this run (an app opened from its
- *  .dmg or moved aside by macOS). Null leaves it to upstream. */
+ *  Only an app installed in Applications counts: anywhere else (a mounted .dmg, a folder macOS moved
+ *  it to, a build folder) the path may not outlive this run. Null leaves it to upstream. */
 export function eductServeServiceCommand(
   explicit: string | null | undefined,
   platform: NodeJS.Platform,
-  executable = eductDesktopExecutable()
+  executable = eductDesktopExecutable(),
+  home = homedir()
 ): string | null {
   if (explicit || platform !== 'darwin' || !executable) {
     return null
   }
-  const launcher = join(dirname(dirname(executable)), 'Resources', 'bin', 'orca')
-  if (launcher.startsWith('/Volumes/') || launcher.includes('/AppTranslocation/')) {
+  const contents = dirname(dirname(executable))
+  const installed = ['/Applications', join(home, 'Applications')].some((root) =>
+    contents.startsWith(`${root}/`)
+  )
+  if (!installed) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Instale o Orca Dev em Aplicativos e rode o comando de lá: o serviço precisa de um caminho que continue existindo.'
+      `O serviço do Orca Dev roda o app instalado em Aplicativos, e este está em ${dirname(contents)}. Instale o Orca Dev em Aplicativos, ou passe --command com o caminho do comando.`
     )
   }
+  const launcher = join(contents, 'Resources', 'bin', 'orca')
   try {
     accessSync(launcher, constants.X_OK)
   } catch {

@@ -39,29 +39,29 @@ it('knows no Educt build in the official app, or a CLI run from source', () => {
 })
 
 it("runs Orca Dev's server service on its own launcher, unless a command is given", () => {
-  const contents = join(dir, 'Orca Dev.app', 'Contents')
+  const contents = join(dir, 'Applications', 'Orca Dev.app', 'Contents')
   const executable = join(contents, 'MacOS', 'Orca Dev')
   const launcher = join(contents, 'Resources', 'bin', 'orca')
   mkdirSync(join(contents, 'Resources', 'bin'), { recursive: true })
   writeFileSync(launcher, '#!/bin/sh\n')
   chmodSync(launcher, 0o755)
-  expect(eductServeServiceCommand(null, 'darwin', executable)).toBe(launcher)
-  expect(eductServeServiceCommand('/usr/local/bin/orca', 'darwin', executable)).toBeNull()
-  expect(eductServeServiceCommand(null, 'darwin', null)).toBeNull()
-  expect(eductServeServiceCommand(null, 'linux', executable)).toBeNull()
+  const command = (explicit: string | null, platform: NodeJS.Platform, exe: string | null) =>
+    eductServeServiceCommand(explicit, platform, exe, dir)
+  expect(command(null, 'darwin', executable)).toBe(launcher)
+  expect(command('/usr/local/bin/orca', 'darwin', executable)).toBeNull()
+  expect(command(null, 'darwin', null)).toBeNull()
+  expect(command(null, 'linux', executable)).toBeNull()
 })
 
-it("refuses Orca Dev's server service when its launcher is missing or would not last", () => {
-  const missing = join(dir, 'Orca Dev.app', 'Contents', 'MacOS', 'Orca Dev')
-  expect(() => eductServeServiceCommand(null, 'darwin', missing)).toThrow(
-    'Instale o Orca Dev de novo'
-  )
+it('refuses an Orca Dev outside Applications, or one whose launcher is missing', () => {
+  const command = (app: string) => () =>
+    eductServeServiceCommand(null, 'darwin', `${app}/Contents/MacOS/Orca Dev`, dir)
   for (const app of [
     '/Volumes/Orca Dev/Orca Dev.app',
-    '/private/var/folders/x/AppTranslocation/y/d/Orca Dev.app'
+    '/private/var/folders/x/T/AppTranslocation/y/d/Orca Dev.app',
+    join(dir, 'orca-fork', 'dist', 'mac', 'Orca Dev.app')
   ]) {
-    expect(() =>
-      eductServeServiceCommand(null, 'darwin', `${app}/Contents/MacOS/Orca Dev`)
-    ).toThrow('Instale o Orca Dev em Aplicativos')
+    expect(command(app)).toThrow('passe --command')
   }
+  expect(command(join(dir, 'Applications', 'Orca Dev.app'))).toThrow('Instale o Orca Dev de novo')
 })
