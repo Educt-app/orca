@@ -10,6 +10,10 @@ import { formatServeServiceInstall, formatServeServiceStatus } from './serve-ser
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/profile/metadata'
 import {
+  eductServeDefaultUserDataPath,
+  eductServeServiceCommand
+} from '../educt/educt-desktop-data-folder'
+import {
   clearServeSupervisorBrake,
   readServeSupervisorBrake
 } from '../runtime/serve/supervision/serve-supervisor-brake'
@@ -77,7 +81,10 @@ function serviceSpec(
     homeDir: deps.homeDir,
     command: options.command,
     userDataPath: resolveLaunchUserDataPath(deps.env),
-    defaultUserDataPath: getPlatformUserDataPath(deps.platform, deps.homeDir),
+    // Educt fork: Orca Dev's server is a profile of its own (educt-desktop-data-folder.ts).
+    defaultUserDataPath: eductServeDefaultUserDataPath(
+      getPlatformUserDataPath(deps.platform, deps.homeDir)
+    ),
     path: resolveServicePath(deps.env),
     port: options.port,
     bind: resolveServeServiceBind(options.bind),
@@ -124,7 +131,10 @@ export async function installServeService(
   requireManager(deps.platform)
   const spec = serviceSpec(deps, {
     ...options,
-    command: resolveServiceCommand(options.command, deps)
+    // Educt fork: Orca Dev's service runs Orca Dev's own launcher (educt-desktop-data-folder.ts).
+    command:
+      eductServeServiceCommand(options.command, deps.platform) ??
+      resolveServiceCommand(options.command, deps)
   })
   if (options.dryRun) {
     return { installed: false, dryRun: true, ...spec }

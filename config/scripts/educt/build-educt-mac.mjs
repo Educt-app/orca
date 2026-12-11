@@ -6,14 +6,25 @@
 // upstream one with `-educt.<date and time>`, which the app compares to the fork's releases to tell
 // of new ones. The app's executable is "Orca Dev", which is how it knows it is the Educt build.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-/** Kept in step with EDUCT_DESKTOP_NAME in src/main/educt/desktop/educt-desktop-updates.ts. */
+/** Kept in step with EDUCT_DESKTOP_NAME in src/shared/educt/educt-desktop-name.ts. */
 export const EDUCT_DESKTOP_NAME = 'Orca Dev'
 const APP_ID = 'app.educt.orca'
 // The version of what the last full run built, for --skip-build to package it under.
 const BUILT_VERSION_FILE = resolve('out', 'educt-desktop-version.txt')
+// electron-builder's unpacked app beside the .dmg. macOS indexes it and may open it in place of the
+// installed app, and a build rewrites it under a running one.
+const UNPACKED_APP_DIR = resolve('dist', 'mac')
+
+/** Whether an Orca Dev runs from the unpacked app the build is about to rewrite (or delete). */
+function unpackedAppRuns() {
+  const app = `${UNPACKED_APP_DIR}/${EDUCT_DESKTOP_NAME}.app/`
+  return execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' })
+    .split('\n')
+    .some((command) => command.startsWith(app))
+}
 
 /** The Educt version for `base` (package.json) built at `when`: base-educt.YYYYMMDDHHMM. */
 export function eductBuildVersion(base, when) {
@@ -41,6 +52,11 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   if (process.platform !== 'darwin') {
     throw new Error('The Educt desktop build is for macOS.')
   }
+  if (unpackedAppRuns()) {
+    throw new Error(
+      `${EDUCT_DESKTOP_NAME} is running from ${UNPACKED_APP_DIR}, which the build rewrites. Quit it, then open the one in Applications.`
+    )
+  }
   const skipBuild = process.argv.includes('--skip-build')
   let version
   let commit
@@ -62,6 +78,20 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     writeFileSync(BUILT_VERSION_FILE, `${version} ${commit}\n`)
   }
   pnpm(['run', 'ensure:electron-runtime'])
+  try {
+    packageApp(version, commit)
+  } finally {
+    // The .dmg is what ships; the loose copy would only be opened by mistake.
+    if (unpackedAppRuns()) {
+      console.warn(`[educt] ${UNPACKED_APP_DIR} kept: an Orca Dev runs from it.`)
+    } else {
+      rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
+    }
+  }
+}
+
+/** The .dmg, from what the build left in out/. */
+function packageApp(version, commit) {
   pnpm(
     [
       'exec',

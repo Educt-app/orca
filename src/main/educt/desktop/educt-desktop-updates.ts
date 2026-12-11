@@ -8,10 +8,11 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { app, dialog, net, shell } from 'electron'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import { EDUCT_DESKTOP_NAME } from '../../../shared/educt/educt-desktop-name'
 
 export const EDUCT_RELEASES_API = 'https://api.github.com/repos/Educt-app/orca/releases/latest'
 /** The Educt build's name and executable (`config/scripts/educt/build-educt-mac.mjs`). */
-export const EDUCT_DESKTOP_NAME = 'Orca Dev'
+export { EDUCT_DESKTOP_NAME }
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 const TOLD_FILE = 'educt-release-notice.json'
 

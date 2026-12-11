@@ -20,6 +20,8 @@ if [[ $SESSION_CLI == /* ]] && [ "${ORCA_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
 	exec "$SESSION_CLI" "$@"
 fi
 unset ORCA_CLI_HANDOFF
+# Educt fork: set below only for the packaged Node path; the CLI reads it to know its own app.
+unset ORCA_CLI_ELECTRON_EXECUTABLE
 
 function app_realpath() {
 	SOURCE=$1
