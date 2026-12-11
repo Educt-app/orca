@@ -6,12 +6,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getMacOpenArgs } from '../runtime/launch'
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
 import { getDefaultUserDataPath, getPlatformUserDataPath } from '../runtime/profile/metadata'
-import { readServeServiceStatus } from '../server/serve-service'
-import { eductDesktopDataFolder } from './educt-desktop-data-folder'
+import { installServeService, readServeServiceStatus } from '../server/serve-service'
+import { eductDesktopDataFolder, eductServeServiceCommand } from './educt-desktop-data-folder'
 
 vi.mock('./educt-desktop-data-folder', async (original) => ({
   ...(await original<object>()),
-  eductDesktopDataFolder: vi.fn(() => null)
+  eductDesktopDataFolder: vi.fn(() => null),
+  eductServeServiceCommand: vi.fn(() => null)
 }))
 
 const HOME = '/Users/ana'
@@ -21,6 +22,7 @@ const ORCA_DEV_DATA = join(SUPPORT, 'Orca Dev')
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.mocked(eductDesktopDataFolder).mockReturnValue(null)
+  vi.mocked(eductServeServiceCommand).mockReturnValue(null)
 })
 
 it("reaches the Orca Dev app's own folder from the CLI it ships", () => {
@@ -64,6 +66,29 @@ it.runIf(process.platform === 'darwin')(
     expect(await service()).toBe('com.stablyai.orca.serve')
     vi.mocked(eductDesktopDataFolder).mockReturnValue('Orca Dev')
     expect(await service()).toMatch(/^com\.stablyai\.orca\.serve\.[0-9a-f]{8}$/)
+  }
+)
+
+it.runIf(process.platform === 'darwin')(
+  "runs Orca Dev's server service on the launcher Orca Dev names, not the first `orca` on PATH",
+  async () => {
+    vi.stubEnv('HOME', HOME)
+    vi.stubEnv('ORCA_USER_DATA_PATH', '')
+    const launcher = '/Applications/Orca Dev.app/Contents/Resources/bin/orca'
+    vi.mocked(eductDesktopDataFolder).mockReturnValue('Orca Dev')
+    vi.mocked(eductServeServiceCommand).mockReturnValue(launcher)
+    const installed = await installServeService(
+      { command: null, dryRun: true },
+      {
+        platform: 'darwin',
+        env: { PATH: '/usr/bin' },
+        homeDir: HOME,
+        uid: 501,
+        run: async () => ({ code: 0, out: '' })
+      }
+    )
+    expect(eductServeServiceCommand).toHaveBeenCalledWith(null, 'darwin')
+    expect(JSON.stringify(installed)).toContain(launcher)
   }
 )
 

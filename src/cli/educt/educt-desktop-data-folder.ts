@@ -4,6 +4,7 @@ import { accessSync, constants } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { EDUCT_DESKTOP_NAME } from '../../shared/educt/educt-desktop-name'
 import { getPackagedElectronExecutable } from '../runtime/app-launch/packaged-cli-interpreter'
+import { RuntimeClientError } from '../runtime/connection/types'
 
 /** The Educt build's executable when this CLI runs from it, null otherwise. The app's launcher
  *  names its executable, or the CLI runs as it. */
@@ -30,19 +31,30 @@ export function eductServeDefaultUserDataPath(platformDefault: string): string {
 
 /** The command Orca Dev's server service runs when none is given: Orca Dev's own launcher
  *  (Contents/Resources/bin/orca), not the first `orca` on PATH, which may be the official app's.
- *  Null leaves it to upstream. */
+ *  Refused when that launcher is missing or would not outlive this run (an app opened from its
+ *  .dmg or moved aside by macOS). Null leaves it to upstream. */
 export function eductServeServiceCommand(
   explicit: string | null | undefined,
+  platform: NodeJS.Platform,
   executable = eductDesktopExecutable()
 ): string | null {
-  if (explicit || !executable) {
+  if (explicit || platform !== 'darwin' || !executable) {
     return null
   }
   const launcher = join(dirname(dirname(executable)), 'Resources', 'bin', 'orca')
+  if (launcher.startsWith('/Volumes/') || launcher.includes('/AppTranslocation/')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Instale o Orca Dev em Aplicativos e rode o comando de lá: o serviço precisa de um caminho que continue existindo.'
+    )
+  }
   try {
     accessSync(launcher, constants.X_OK)
-    return launcher
   } catch {
-    return null
+    throw new RuntimeClientError(
+      'cli_not_found',
+      `O lançador do Orca Dev não está em ${launcher}. Instale o Orca Dev de novo, ou passe --command com o caminho do comando.`
+    )
   }
+  return launcher
 }

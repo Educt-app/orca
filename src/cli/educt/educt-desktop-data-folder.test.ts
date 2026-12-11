@@ -42,11 +42,26 @@ it("runs Orca Dev's server service on its own launcher, unless a command is give
   const contents = join(dir, 'Orca Dev.app', 'Contents')
   const executable = join(contents, 'MacOS', 'Orca Dev')
   const launcher = join(contents, 'Resources', 'bin', 'orca')
-  expect(eductServeServiceCommand(null, executable)).toBeNull()
   mkdirSync(join(contents, 'Resources', 'bin'), { recursive: true })
   writeFileSync(launcher, '#!/bin/sh\n')
   chmodSync(launcher, 0o755)
-  expect(eductServeServiceCommand(null, executable)).toBe(launcher)
-  expect(eductServeServiceCommand('/usr/local/bin/orca', executable)).toBeNull()
-  expect(eductServeServiceCommand(null, null)).toBeNull()
+  expect(eductServeServiceCommand(null, 'darwin', executable)).toBe(launcher)
+  expect(eductServeServiceCommand('/usr/local/bin/orca', 'darwin', executable)).toBeNull()
+  expect(eductServeServiceCommand(null, 'darwin', null)).toBeNull()
+  expect(eductServeServiceCommand(null, 'linux', executable)).toBeNull()
+})
+
+it("refuses Orca Dev's server service when its launcher is missing or would not last", () => {
+  const missing = join(dir, 'Orca Dev.app', 'Contents', 'MacOS', 'Orca Dev')
+  expect(() => eductServeServiceCommand(null, 'darwin', missing)).toThrow(
+    'Instale o Orca Dev de novo'
+  )
+  for (const app of [
+    '/Volumes/Orca Dev/Orca Dev.app',
+    '/private/var/folders/x/AppTranslocation/y/d/Orca Dev.app'
+  ]) {
+    expect(() =>
+      eductServeServiceCommand(null, 'darwin', `${app}/Contents/MacOS/Orca Dev`)
+    ).toThrow('Instale o Orca Dev em Aplicativos')
+  }
 })

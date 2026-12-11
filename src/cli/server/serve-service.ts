@@ -133,7 +133,8 @@ export async function installServeService(
     ...options,
     // Educt fork: Orca Dev's service runs Orca Dev's own launcher (educt-desktop-data-folder.ts).
     command:
-      eductServeServiceCommand(options.command) ?? resolveServiceCommand(options.command, deps)
+      eductServeServiceCommand(options.command, deps.platform) ??
+      resolveServiceCommand(options.command, deps)
   })
   if (options.dryRun) {
     return { installed: false, dryRun: true, ...spec }
