@@ -235,7 +235,7 @@ node config/scripts/educt/build-educt-mac.mjs   # --skip-build reempacota o últ
 ```
 
 - Precisa do Rust (`cargo`) para os componentes nativos do upstream, além do Xcode Command Line Tools.
-- Sai `dist/orca-dev-macos-x64.dmg`. A cópia solta do app que o electron-builder deixa em `dist/mac` é apagada no fim: o macOS a indexa e podia abri-la no lugar do app instalado. O build recusa começar se houver um Orca Dev aberto dessa pasta, e só apaga a cópia se nada roda dela no fim. A versão é a do upstream com `-educt.<data e hora UTC>` (ex.: `1.4.295-educt.202612101530`); `--skip-build` reempacota com a versão do último build completo.
+- Sai `dist/orca-dev-macos-x64.dmg`. A cópia solta do app que o electron-builder deixa em `dist/mac` é apagada no fim: o macOS a indexa e podia abri-la no lugar do app instalado. O build recusa começar se algum processo roda dessa pasta, apaga a cópia antiga antes de compilar e só apaga a nova no fim se nada roda dela. Fechar o app não basta: o serviço de terminais continua rodando depois que o app fecha, e o Orca Dev de Aplicativos, da mesma versão, pode estar usando o serviço que subiu dessa cópia. Feche todo Orca Dev e rode o build de novo; se ele ainda recusar, encerre com `kill` os processos que ele lista (isso fecha os terminais abertos no Orca Dev). A versão é a do upstream com `-educt.<data e hora UTC>` (ex.: `1.4.295-educt.202612101530`); `--skip-build` reempacota com a versão do último build completo.
 - Publicar: `gh release create v<versão> dist/orca-dev-macos-x64.dmg --repo Educt-app/orca --target educt --title "Orca Dev <versão>"`. Release normal, não rascunho nem pré-release: é a "latest" que o app consulta.
 
 Instalar (cada pessoa):

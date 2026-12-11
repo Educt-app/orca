@@ -18,12 +18,15 @@ const BUILT_VERSION_FILE = resolve('out', 'educt-desktop-version.txt')
 // installed app, and a build rewrites it under a running one.
 const UNPACKED_APP_DIR = resolve('dist', 'mac')
 
-/** Whether an Orca Dev runs from the unpacked app the build is about to rewrite (or delete). */
-function unpackedAppRuns() {
+/** The processes running from the unpacked app the build is about to rewrite (or delete): the app,
+ *  or its terminal service, which keeps running after the app quits. */
+export function unpackedAppProcesses() {
   const app = `${UNPACKED_APP_DIR}/${EDUCT_DESKTOP_NAME}.app/`
-  return execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' })
+  return execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
     .split('\n')
-    .some((command) => command.startsWith(app))
+    .map((line) => line.trim().match(/^(\d+)\s+(.*)$/))
+    .filter((match) => match?.[2].startsWith(app))
+    .map((match) => match[1])
 }
 
 /** The Educt version for `base` (package.json) built at `when`: base-educt.YYYYMMDDHHMM. */
@@ -52,11 +55,17 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   if (process.platform !== 'darwin') {
     throw new Error('The Educt desktop build is for macOS.')
   }
-  if (unpackedAppRuns()) {
+  const running = unpackedAppProcesses()
+  if (running.length > 0) {
     throw new Error(
-      `${EDUCT_DESKTOP_NAME} is running from ${UNPACKED_APP_DIR}, which the build rewrites. Quit it, then open the one in Applications.`
+      `Processes run from ${UNPACKED_APP_DIR}, which the build rewrites: ${running.join(' ')}. ` +
+        `Quit every ${EDUCT_DESKTOP_NAME}, the one in Applications too (it may use this copy's terminal service), ` +
+        `and run the build again. The terminal service keeps running after the app quits: if the build still ` +
+        `refuses, end the processes it lists with \`kill\`, which closes the terminals open in ${EDUCT_DESKTOP_NAME}.`
     )
   }
+  // Gone before the build's minutes, so nothing opens the stale copy meanwhile.
+  rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
   const skipBuild = process.argv.includes('--skip-build')
   let version
   let commit
@@ -82,12 +91,30 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     packageApp(version, commit)
   } finally {
     // The .dmg is what ships; the loose copy would only be opened by mistake.
-    if (unpackedAppRuns()) {
-      console.warn(`[educt] ${UNPACKED_APP_DIR} kept: an Orca Dev runs from it.`)
-    } else {
-      rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
-    }
+    removeUnpackedApp()
   }
+}
+
+/** Deletes the loose copy, unless something runs from it (or that can't be told): then it is kept,
+ *  and the warning says how to end what runs from it. */
+function removeUnpackedApp() {
+  let left
+  try {
+    left = unpackedAppProcesses()
+  } catch (error) {
+    console.warn(
+      `[educt] ${UNPACKED_APP_DIR} kept: could not list processes (${error instanceof Error ? error.message : String(error)}). Delete it by hand.`
+    )
+    return
+  }
+  if (left.length > 0) {
+    console.warn(
+      `[educt] ${UNPACKED_APP_DIR} kept: processes ${left.join(' ')} run from it. Quit every ${EDUCT_DESKTOP_NAME}, ` +
+        `end what is left with \`kill\` (it closes the terminals open in ${EDUCT_DESKTOP_NAME}), then delete the folder.`
+    )
+    return
+  }
+  rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
 }
 
 /** The .dmg, from what the build left in out/. */
