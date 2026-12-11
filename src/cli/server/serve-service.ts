@@ -9,6 +9,7 @@ import { getOptionalServeBind, resolveServeBindValue } from '../runtime/commands
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/profile/metadata'
+import { eductServeDefaultUserDataPath } from '../educt/educt-desktop-data-folder'
 import {
   clearServeSupervisorBrake,
   readServeSupervisorBrake
@@ -77,7 +78,10 @@ function serviceSpec(
     homeDir: deps.homeDir,
     command: options.command,
     userDataPath: resolveLaunchUserDataPath(deps.env),
-    defaultUserDataPath: getPlatformUserDataPath(deps.platform, deps.homeDir),
+    // Educt fork: Orca Dev's server is a profile of its own (educt-desktop-data-folder.ts).
+    defaultUserDataPath: eductServeDefaultUserDataPath(
+      getPlatformUserDataPath(deps.platform, deps.homeDir)
+    ),
     path: resolveServicePath(deps.env),
     port: options.port,
     bind: resolveServeServiceBind(options.bind),
