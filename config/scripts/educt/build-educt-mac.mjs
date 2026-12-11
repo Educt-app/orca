@@ -58,11 +58,14 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   const running = unpackedAppProcesses()
   if (running.length > 0) {
     throw new Error(
-      `${EDUCT_DESKTOP_NAME} runs from ${UNPACKED_APP_DIR}, which the build rewrites: processes ${running.join(' ')}. ` +
-        `Quit ${EDUCT_DESKTOP_NAME}; its terminal service keeps running after the app quits, so end what is left with ` +
-        `\`kill ${running.join(' ')}\` (it closes the app's open terminals). Then open ${EDUCT_DESKTOP_NAME} from Applications.`
+      `Processes run from ${UNPACKED_APP_DIR}, which the build rewrites: ${running.join(' ')}. ` +
+        `Quit every ${EDUCT_DESKTOP_NAME}, the one in Applications too (it may use this copy's terminal service), ` +
+        `and run the build again. The terminal service keeps running after the app quits: if the build still ` +
+        `refuses, end the processes it lists with \`kill\`, which closes the terminals open in ${EDUCT_DESKTOP_NAME}.`
     )
   }
+  // Gone before the build's minutes, so nothing opens the stale copy meanwhile.
+  rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
   const skipBuild = process.argv.includes('--skip-build')
   let version
   let commit
@@ -88,13 +91,30 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     packageApp(version, commit)
   } finally {
     // The .dmg is what ships; the loose copy would only be opened by mistake.
-    const left = unpackedAppProcesses()
-    if (left.length > 0) {
-      console.warn(`[educt] ${UNPACKED_APP_DIR} kept: processes ${left.join(' ')} run from it.`)
-    } else {
-      rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
-    }
+    removeUnpackedApp()
   }
+}
+
+/** Deletes the loose copy, unless something runs from it (or that can't be told): then it is kept,
+ *  and the warning says how to end what runs from it. */
+function removeUnpackedApp() {
+  let left
+  try {
+    left = unpackedAppProcesses()
+  } catch (error) {
+    console.warn(
+      `[educt] ${UNPACKED_APP_DIR} kept: could not list processes (${error}). Delete it by hand.`
+    )
+    return
+  }
+  if (left.length > 0) {
+    console.warn(
+      `[educt] ${UNPACKED_APP_DIR} kept: processes ${left.join(' ')} run from it. Quit every ${EDUCT_DESKTOP_NAME}, ` +
+        `end what is left with \`kill\` (it closes the terminals open in ${EDUCT_DESKTOP_NAME}), then delete the folder.`
+    )
+    return
+  }
+  rmSync(UNPACKED_APP_DIR, { recursive: true, force: true })
 }
 
 /** The .dmg, from what the build left in out/. */
