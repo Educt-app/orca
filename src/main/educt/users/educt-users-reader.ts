@@ -19,11 +19,12 @@ function stampOf(info: Stats): string {
 
 /** educt-users.json in memory. Read once when the server starts, so no device signs in before it is
  *  known; a file that is there but unusable then throws, and pairing stays unavailable until it is
- *  fixed and the server restarts. After that it reloads when its folder reports a change (or, without
+ *  fixed and the server restarts. A `required` file (root's) throws when missing, too. After that it reloads when its folder reports a change (or, without
  *  a folder watch, when a once-a-second poll sees one) and only ever applies a valid file: an invalid
  *  edit, a missing file or a failed read keeps the last valid one. */
 export class EductUsersReader {
   private readonly path: string
+  private readonly required: boolean
   private readonly onChange: (state: EductUsersRuntimeState) => void
   private state: EductUsersRuntimeState
   private stamp: string | null = null
@@ -32,8 +33,9 @@ export class EductUsersReader {
   private stopWatching: (() => void) | null = null
   private lastProblem: string | null = null
 
-  constructor(path: string, onChange: (state: EductUsersRuntimeState) => void) {
+  constructor(path: string, onChange: (state: EductUsersRuntimeState) => void, required = false) {
     this.path = path
+    this.required = required
     this.onChange = onChange
     this.state = this.readAtStartup()
     this.checkedAt = performance.now()
@@ -76,7 +78,7 @@ export class EductUsersReader {
       raw = readFileSync(this.path, 'utf8')
       this.stamp = stampOf(info)
     } catch (error) {
-      if (isMissingFile(error)) {
+      if (isMissingFile(error) && !this.required) {
         return { kind: 'off' }
       }
       throw new Error(`cannot read ${this.path}: ${String(error)}`, { cause: error })

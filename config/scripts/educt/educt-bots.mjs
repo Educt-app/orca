@@ -3,7 +3,12 @@
 // turns, and where a message sent during another person's turn goes (see EDUCT.md).
 import process from 'node:process'
 import { fail, userDataPath } from './educt-user-data.mjs'
-import { readUsers, requireServerFolder, writeEductUsers } from './educt-users-store.mjs'
+import {
+  printUsersFile,
+  readUsers,
+  requireServerFolder,
+  writeEductUsers
+} from './educt-users-store.mjs'
 import {
   EDUCT_BOT_APPROVALS,
   EDUCT_BOT_BUSY,
@@ -23,7 +28,8 @@ const USAGE = `Uso: node config/scripts/educt/educt-bots.mjs <comando> [--user-d
   reset <botId>                    apaga as regras do bot
 
 O id do bot sai de "orca bots list --json", rodado no servidor. Admin sempre alcança todo bot;
-leitor nunca conversa, mesmo com talk.`
+leitor nunca conversa, mesmo com talk. Com a pasta /etc/orca-educt/<uid do servidor>, as regras
+ficam no arquivo de usuários dela: rode com sudo e --user-data.`
 
 function requireChoice(choices, value, what) {
   if (!choices.includes(value)) {
@@ -49,6 +55,7 @@ function main() {
     return
   }
   requireServerFolder(dataPath)
+  printUsersFile(dataPath)
   const file = readUsers(dataPath)
   if (!file) {
     fail('Os usuários estão desligados: cadastre as pessoas antes, com educt-users.mjs add.')

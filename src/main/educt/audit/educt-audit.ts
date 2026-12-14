@@ -1,10 +1,19 @@
 // Educt fork: the one door to the audit database. It writes only while educt-users.json is on, and a
-// failed write is logged and never fails the action it records.
+// failed write is logged and never fails the action it records. Under a systemd service each row is
+// copied to journald as well (educt-audit-system-log.ts), which the server's own user cannot delete.
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { EductAuditStore, eductAuditPath, type EductAuditEntry } from './educt-audit-store'
+import { eductAuditSystemLog, type EductAuditSystemLog } from './educt-audit-system-log'
 
-type AuditTarget = { userDataPath: string; usersOn: () => boolean }
+/** `systemLog` replaces the server's copy to the system log; tests pass their own. */
+type AuditTarget = {
+  userDataPath: string
+  usersOn: () => boolean
+  systemLog?: EductAuditSystemLog
+}
+
+const systemLog = eductAuditSystemLog()
 
 let target: AuditTarget | null = null
 let store: EductAuditStore | null = null
@@ -76,19 +85,28 @@ export function eductAuditOn(): boolean {
   return target !== null && target.usersOn()
 }
 
-/** Whether the row was written. `at` defaults to now; an agent's push keeps the time its call
- *  started. */
+/** Whether the row is recorded, in the database or in journald; a caller tries again only when it is
+ *  in neither. `at` defaults to now; an agent's push keeps the time its call started. journald gets
+ *  every row, whatever the database answers: the server's own user can tamper with the database. */
 export function eductAudit(entry: Omit<EductAuditEntry, 'at'> & { at?: number }): boolean {
-  if (!target || !target.usersOn()) {
+  const to = target
+  if (!to || !to.usersOn()) {
     return false
   }
   const now = Date.now()
+  const row = { ...entry, sessionId: eductChatId(entry.sessionId), at: entry.at ?? now }
+  const copied = (to.systemLog ?? systemLog).write(row)
+  return writeRow(to, row, now) || copied
+}
+
+/** Whether the database has the row, written now or before (a repeated operation). */
+function writeRow(to: AuditTarget, row: EductAuditEntry, now: number): boolean {
   if (!store && now < reopenAt) {
     return false
   }
   try {
-    store ??= EductAuditStore.open(eductAuditPath(target.userDataPath), now)
-    store.append({ ...entry, sessionId: eductChatId(entry.sessionId), at: entry.at ?? now })
+    store ??= EductAuditStore.open(eductAuditPath(to.userDataPath), now)
+    store.append(row)
     lastProblem = null
     return true
   } catch (error) {

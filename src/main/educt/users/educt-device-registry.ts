@@ -10,10 +10,10 @@ import { setEductAuditTarget } from '../audit/educt-audit'
 import {
   eductParentsIn,
   eductUserOfDevice,
-  eductUsersPath,
   type EductBotRules,
   type EductUser
 } from './educt-users-file'
+import { eductUsersLocation, type EductUsersLocation } from './educt-users-location'
 import { EductUsersReader, type EductUsersRuntimeState } from './educt-users-reader'
 import { loadEductChatOwners } from '../chats/educt-chat-owners'
 
@@ -24,21 +24,30 @@ let activeRegistry: EductDeviceRegistry | null = null
  *  `eductAdmitsDevice`. When a reload takes a device's person away, `onRefused` gets its id so its
  *  open connections can be closed. Construction throws while the file is unusable, which the caller
  *  reports as an unavailable registry, so clients retry instead of treating themselves as revoked.
- *  Without the file it is upstream's registry. */
+ *  Without the file it is upstream's registry, unless root's folder holds the users
+ *  (educt-users-location.ts): there a missing file is unusable too. */
 export class EductDeviceRegistry extends DeviceRegistry {
   private readonly users: EductUsersReader
 
-  constructor(userDataPath: string, onRefused: (deviceIds: string[]) => void = () => {}) {
+  constructor(
+    userDataPath: string,
+    onRefused: (deviceIds: string[]) => void = () => {},
+    location: EductUsersLocation = eductUsersLocation(userDataPath)
+  ) {
     super(userDataPath)
     loadEductClaudeAccounts()
-    this.users = new EductUsersReader(eductUsersPath(userDataPath), (state) => {
-      const refused = this.listDevices()
-        .filter((device) => !this.admittedIn(state, device))
-        .map((device) => device.deviceId)
-      if (refused.length > 0) {
-        onRefused(refused)
-      }
-    })
+    this.users = new EductUsersReader(
+      location.path,
+      (state) => {
+        const refused = this.listDevices()
+          .filter((device) => !this.admittedIn(state, device))
+          .map((device) => device.deviceId)
+        if (refused.length > 0) {
+          onRefused(refused)
+        }
+      },
+      location.required
+    )
   }
 
   /** Waits for a read of educt-users.json that sees every write made before the call. */
@@ -108,13 +117,14 @@ export class EductDeviceRegistry extends DeviceRegistry {
  *  first, so a failed replacement leaves no watcher and no stale answers behind. */
 export function createEductDeviceRegistry(
   userDataPath: string,
-  onRefused?: (deviceIds: string[]) => void
+  onRefused?: (deviceIds: string[]) => void,
+  location?: EductUsersLocation
 ): EductDeviceRegistry {
   activeRegistry?.closeUsers()
   activeRegistry = null
   setEductAdmission(null)
   setEductAuditTarget(null)
-  const registry = new EductDeviceRegistry(userDataPath, onRefused)
+  const registry = new EductDeviceRegistry(userDataPath, onRefused, location)
   activeRegistry = registry
   // The private chats' owners load with the people they belong to.
   loadEductChatOwners(userDataPath)
