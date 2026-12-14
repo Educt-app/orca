@@ -38,10 +38,11 @@ function write(path: string, contents: EductUsersFile): void {
 }
 
 describe('Educt users location', () => {
-  it("looks for root's folder on every platform but Windows", () => {
-    expect(eductSystemUsersDir('linux')).toBe(EDUCT_SYSTEM_USERS_DIR)
-    expect(eductSystemUsersDir('darwin')).toBe(EDUCT_SYSTEM_USERS_DIR)
-    expect(eductSystemUsersDir('win32')).toBeNull()
+  it("looks for root's folder of the server's own uid, on every platform but Windows", () => {
+    expect(eductSystemUsersDir('linux', 1001)).toBe(join(EDUCT_SYSTEM_USERS_DIR, '1001'))
+    expect(eductSystemUsersDir('darwin', 501)).toBe(join(EDUCT_SYSTEM_USERS_DIR, '501'))
+    expect(eductSystemUsersDir('win32', 1001)).toBeNull()
+    expect(eductSystemUsersDir('linux', null)).toBeNull()
   })
 
   it("reads the data folder while root's folder is missing", () => {

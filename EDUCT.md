@@ -86,12 +86,12 @@ Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado
 - Nas salas, o post guarda quem postou. O turno de cada bot diz `Original human instruction from "<nome>"`, inclusive o de um membro da sala em outro computador, e o histórico da sala que o bot recebe traz a pessoa no autor. Os apps continuam mostrando o post como do dono (o nome nas salas, para as pessoas, é a EDU-1404).
 - O compartilhamento em time do upstream (`src/main/bots/team-share/`) não passa por essa checagem. Ele só liga com o servidor logado numa conta do Orca Cloud que tenha a flag `bots.teamSharing`. Não logue o servidor numa conta assim.
 
-**Pasta do root, no servidor compartilhado.** Quem tem terminal no servidor (um membro ou um agente) roda como o usuário do servidor e pode apagar o arquivo da pasta de dados; sem ele, no próximo reinício, todo aparelho vira dono. Por isso, enquanto a pasta `/etc/orca-educt` existe, o servidor lê os usuários de `/etc/orca-educt/educt-users.json`, e a cópia da pasta de dados não vale (no Windows não há pasta do root).
+**Pasta do root, no servidor compartilhado.** Quem tem terminal no servidor (um membro ou um agente) roda como o usuário do servidor e pode apagar o arquivo da pasta de dados; sem ele, no próximo reinício, todo aparelho vira dono. Por isso, enquanto existe a pasta `/etc/orca-educt/<uid>`, com o uid do usuário que roda o servidor, o servidor lê os usuários de `/etc/orca-educt/<uid>/educt-users.json`, e a cópia da pasta de dados não vale. O Orca de outro usuário da mesma máquina (testes, o teste de ponta a ponta) continua com a pasta de dados dele. No Windows não há pasta do root.
 
 - O servidor escolhe o arquivo ao subir. Depois de criar a pasta, ou o arquivo dentro dela, reinicie o servidor.
 - Com a pasta sem o arquivo, ou se o servidor não consegue olhar a pasta, o pareamento fica indisponível, como com um arquivo inválido. Nunca libera todo mundo.
-- Os comandos abaixo gravam lá rodados com `sudo` e `--user-data <pasta de dados do servidor>`. O arquivo fica do root, com permissão 640 e o grupo do dono do `orca-devices.json`: o servidor lê e não altera.
-- Para levar um arquivo que já existe: `sudo mkdir -m 755 /etc/orca-educt`, depois `sudo install -o root -g <grupo do servidor> -m 640 <pasta de dados>/educt-users.json /etc/orca-educt/`, e reinicie o servidor.
+- Os comandos abaixo gravam lá rodados com `sudo` e `--user-data <pasta de dados do servidor>`; o uid sai do dono do `orca-devices.json`. O arquivo fica do root, com permissão 640 e o grupo do dono do `orca-devices.json`: o servidor lê e não altera. Enquanto a cópia da pasta de dados existir, os comandos avisam que um servidor que subiu antes ainda pode estar lendo essa cópia.
+- Para levar um arquivo que já existe, com `U` o usuário do servidor: `sudo mkdir -p /etc/orca-educt/$(id -u U)`, depois `sudo install -o root -g $(id -g U) -m 640 <pasta de dados>/educt-users.json /etc/orca-educt/$(id -u U)/`, apague a cópia da pasta de dados e reinicie o servidor.
 
 Comandos, no servidor, na pasta do fork:
 
@@ -344,12 +344,12 @@ Com os usuários ligados, o servidor grava em `educt-audit.sqlite`, na pasta de 
 - O turno é lido duas vezes: quando a resposta dele fecha (assim entra também o turno que outro turno substituiu antes de terminar) e quando o trabalho dele acaba (um comando que ficou rodando em segundo plano). Cada comando entra uma vez. Ficam de fora: o comando que ainda rodava em segundo plano num turno substituído; o turno de uma sessão fechada no meio; o push cujas linhas do git saíram depois do trecho da saída que o diário guarda (um hook de pre-push que imprime muito); e uma linha sem turno marcado que veio depois da próxima mensagem de pessoa.
 - Retenção: 365 dias. As linhas mais antigas saem quando o banco abre (na primeira ação depois que o servidor sobe) e de novo a cada 24 horas, na primeira ação gravada depois disso.
 - Uma falha ao gravar vai para o log do servidor uma vez e não impede a ação. Se o banco não abre, o servidor tenta de novo depois de 1 minuto, e as ações desse intervalo ficam sem registro. Uma sessão de digitação, um comando do agente ou um pedido repetido cuja linha não entrou é tentado de novo na próxima tecla, na próxima leitura do turno ou na próxima tentativa do pedido.
-- **Cópia no log do sistema.** No Linux, cada linha nova vai também para o journald, como uma linha JSON com a etiqueta `orca-educt-audit` (`journalctl -t orca-educt-audit -o cat`), pelo `systemd-cat`. O usuário do servidor apaga o banco, mas não apaga o journald.
-  - A cópia sai também quando o banco não grava. A linha repetida que o banco recusa não sai.
-  - Se o `systemd-cat` cai (inclusive morto por alguém), o servidor abre outro na próxima linha. Se não consegue abrir, avisa no log uma vez e tenta de novo depois de 1 minuto; as linhas desse intervalo ficam só no banco.
+- **Cópia no log do sistema.** No Linux, cada linha nova sai também na saída de erro do servidor, com o prefixo `[educt-audit] ` e a linha em JSON. Com o servidor rodando como serviço do systemd, essa saída vai direto para o journald: `journalctl -u <serviço> -o cat | grep '^\[educt-audit\] '`. O usuário do servidor apaga o banco, mas não apaga o journald, e não há processo nem arquivo no meio que ele possa parar ou trocar.
+  - A cópia sai também quando o banco não grava, e aí a linha conta como registrada: quem chamou não tenta de novo, e a linha fica só no journald. A linha que o banco já tem não sai de novo.
+  - Só vale com o serviço do systemd. Rodando à mão, a cópia vai para o terminal.
   - O journald guarda as linhas pelo tempo da configuração dele, não pelos 365 dias do banco.
-  - A cópia protege contra apagar, não contra inventar: o usuário do servidor também consegue escrever no journald com a mesma etiqueta.
-  - Fora do Linux não há cópia.
+  - A cópia protege contra apagar, não contra inventar: um terminal do servidor também escreve no journald com o mesmo serviço. O journald marca o processo de cada linha (`_PID`, `_COMM`), e a linha verdadeira vem do processo do servidor.
+  - Fora do Linux, e nos testes, não há cópia.
 
 ### Quem pediu o push do agente
 

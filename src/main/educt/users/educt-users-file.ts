@@ -3,8 +3,10 @@
 import { join } from 'node:path'
 
 export const EDUCT_USERS_FILENAME = 'educt-users.json'
-/** Root's folder for the users on a shared server, out of reach of the server's own user: while it
- *  exists, the server reads educt-users.json from it and the data folder's copy does not count. */
+/** Root's folder for the users on a shared server, out of reach of the server's own user. It holds a
+ *  folder per uid a server runs as: while `<this>/<uid>` exists, that server reads educt-users.json
+ *  from it and the data folder's copy does not count. Other users' Orca on the machine (tests, a
+ *  smoke run) keep their own. */
 export const EDUCT_SYSTEM_USERS_DIR = '/etc/orca-educt'
 
 export type EductRole = 'admin' | 'member' | 'reader'

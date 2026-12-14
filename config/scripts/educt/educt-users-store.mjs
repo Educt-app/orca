@@ -20,27 +20,30 @@ import {
 
 export const DEVICES_FILENAME = 'orca-devices.json'
 
-// The server's rule (educt-users-location.ts): root's folder while it exists, else the data folder.
-export function systemUsersDir() {
-  if (process.platform === 'win32') {
+// The server's rule (educt-users-location.ts): root's folder for the uid that owns the server's data
+// folder, while it exists; else the data folder.
+export function systemUsersDir(dataPath) {
+  const devicesPath = join(dataPath, DEVICES_FILENAME)
+  if (process.platform === 'win32' || !existsSync(devicesPath)) {
     return null
   }
+  const dir = join(EDUCT_SYSTEM_USERS_DIR, String(statSync(devicesPath).uid))
   try {
-    statSync(EDUCT_SYSTEM_USERS_DIR)
-    return EDUCT_SYSTEM_USERS_DIR
+    statSync(dir)
+    return dir
   } catch (error) {
     if (error?.code === 'ENOENT') {
       return null
     }
-    return fail(`Não deu para conferir ${EDUCT_SYSTEM_USERS_DIR} (${error?.code ?? error}).`)
+    return fail(`Não deu para conferir ${dir} (${error?.code ?? error}).`)
   }
 }
 
-export function usersFilePath(dataPath, systemDir = systemUsersDir()) {
+export function usersFilePath(dataPath, systemDir = systemUsersDir(dataPath)) {
   return systemDir ? join(systemDir, EDUCT_USERS_FILENAME) : eductUsersPath(dataPath)
 }
 
-export function readUsers(dataPath, systemDir = systemUsersDir()) {
+export function readUsers(dataPath, systemDir = systemUsersDir(dataPath)) {
   const path = usersFilePath(dataPath, systemDir)
   if (!existsSync(path)) {
     return null
@@ -61,7 +64,7 @@ export function readUsers(dataPath, systemDir = systemUsersDir()) {
 // Checked with the server's own parser first: a file it rejects would refuse every device.
 // Atomic, since the server may read the file at any moment. In the data folder it is owner-only; in
 // root's folder it is root's, and the server reads it through its own group.
-export function writeEductUsers(dataPath, file, systemDir = systemUsersDir()) {
+export function writeEductUsers(dataPath, file, systemDir = systemUsersDir(dataPath)) {
   const invalid = parseEductUsers(JSON.stringify(file))
   if (typeof invalid === 'string') {
     fail(`Nada foi gravado: ${invalid}.`)
@@ -84,7 +87,7 @@ export function writeEductUsers(dataPath, file, systemDir = systemUsersDir()) {
 
 // The server must be able to read what this writes: run as the user who owns its folder, or as root
 // when the users live in root's folder.
-export function requireServerFolder(dataPath, systemDir = systemUsersDir()) {
+export function requireServerFolder(dataPath, systemDir = systemUsersDir(dataPath)) {
   const devicesPath = join(dataPath, DEVICES_FILENAME)
   if (!existsSync(devicesPath)) {
     fail(

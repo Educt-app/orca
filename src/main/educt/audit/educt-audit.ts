@@ -1,19 +1,19 @@
 // Educt fork: the one door to the audit database. It writes only while educt-users.json is on, and a
-// failed write is logged and never fails the action it records. Each new row is copied to the system
-// log as well (educt-audit-system-log.ts), which the server's own user cannot delete.
+// failed write is logged and never fails the action it records. On Linux each new row is copied to
+// journald as well (educt-audit-system-log.ts), which the server's own user cannot delete.
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { EductAuditStore, eductAuditPath, type EductAuditEntry } from './educt-audit-store'
-import { EductAuditSystemLog } from './educt-audit-system-log'
+import { eductAuditSystemLog, type EductAuditSystemLog } from './educt-audit-system-log'
 
 /** `systemLog` replaces the server's copy to the system log; tests pass their own. */
 type AuditTarget = {
   userDataPath: string
   usersOn: () => boolean
-  systemLog?: Pick<EductAuditSystemLog, 'write'>
+  systemLog?: EductAuditSystemLog
 }
 
-const systemLog = new EductAuditSystemLog()
+const systemLog = eductAuditSystemLog()
 
 let target: AuditTarget | null = null
 let store: EductAuditStore | null = null
@@ -85,8 +85,9 @@ export function eductAuditOn(): boolean {
   return target !== null && target.usersOn()
 }
 
-/** Whether the row was written to the database. `at` defaults to now; an agent's push keeps the time
- *  its call started. The system log gets every row but a repeated one, even when the database fails. */
+/** Whether the row is recorded, in the database or in the system log; a caller tries again only when
+ *  it is in neither. `at` defaults to now; an agent's push keeps the time its call started. The system
+ *  log gets every row but one the database already has, even when the database fails. */
 export function eductAudit(entry: Omit<EductAuditEntry, 'at'> & { at?: number }): boolean {
   const to = target
   if (!to || !to.usersOn()) {
@@ -95,11 +96,8 @@ export function eductAudit(entry: Omit<EductAuditEntry, 'at'> & { at?: number })
   const now = Date.now()
   const row = { ...entry, sessionId: eductChatId(entry.sessionId), at: entry.at ?? now }
   const written = writeRow(to, row, now)
-  if (written !== 'repeated') {
-    const copy = to.systemLog ?? systemLog
-    copy.write(row)
-  }
-  return written !== 'failed'
+  const copied = written !== 'repeated' && (to.systemLog ?? systemLog).write(row)
+  return written !== 'failed' || copied
 }
 
 function writeRow(

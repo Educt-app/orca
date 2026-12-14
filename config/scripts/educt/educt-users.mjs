@@ -17,7 +17,8 @@ import {
   EDUCT_SYSTEM_USERS_DIR,
   eductBindingOf,
   eductParentsIn,
-  eductUserOfDevice
+  eductUserOfDevice,
+  eductUsersPath
 } from '../../../src/main/educt/users/educt-users-file.ts'
 
 const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-data <pasta>]
@@ -31,7 +32,8 @@ const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-
 
 Pasta de dados: --user-data, ou ORCA_USER_DATA_PATH, ou a do orca-ide serve
 (Linux: $XDG_CONFIG_HOME/orca ou ~/.config/orca).
-Com a pasta ${EDUCT_SYSTEM_USERS_DIR}, o arquivo de usuários fica nela: rode com sudo e --user-data.`
+Com a pasta ${EDUCT_SYSTEM_USERS_DIR}/<uid do servidor>, o arquivo de usuários fica nela:
+rode com sudo e --user-data.`
 
 function readDevices(dataPath) {
   const path = join(dataPath, DEVICES_FILENAME)
@@ -76,7 +78,7 @@ function list(dataPath) {
   if (!file) {
     const path = usersFilePath(dataPath)
     process.stdout.write(
-      systemUsersDir()
+      systemUsersDir(dataPath)
         ? `Não existe ${path}: com a pasta ${dirname(path)}, o servidor não aceita nenhum aparelho até o arquivo existir.\n`
         : `Usuários desligados: não existe ${path}. Todo aparelho pareado age como dono.\n`
     )
@@ -133,6 +135,16 @@ function unbind(dataPath, file, deviceId) {
   revokeHint([deviceId])
 }
 
+// The server picks its file when it starts: until it restarts, it may still read the data folder's.
+function warnStaleCopy(dataPath) {
+  const stale = eductUsersPath(dataPath)
+  if (systemUsersDir(dataPath) && existsSync(stale)) {
+    process.stdout.write(
+      `Atenção: ${stale} ainda existe. Um servidor que subiu antes da pasta do root ainda lê esse arquivo, e as mudanças daqui só valem depois de reiniciar. Apague esse arquivo e reinicie o servidor.\n`
+    )
+  }
+}
+
 function main() {
   const args = process.argv.slice(2)
   const dataPath = userDataPath(args)
@@ -140,6 +152,7 @@ function main() {
   process.stdout.write(
     `Pasta de dados: ${dataPath}\nArquivo de usuários: ${usersFilePath(dataPath)}\n`
   )
+  warnStaleCopy(dataPath)
   if (command === 'list') {
     list(dataPath)
     return
@@ -165,7 +178,7 @@ function main() {
       process.stdout.write(
         'Arquivo criado: a partir de agora todo aparelho pareado sem usuário é recusado.\n'
       )
-      if (systemUsersDir()) {
+      if (systemUsersDir(dataPath)) {
         process.stdout.write(
           'Reinicie o servidor: ele só passa a usar este arquivo ao subir de novo.\n'
         )

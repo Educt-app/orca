@@ -6,8 +6,12 @@ import { EDUCT_SYSTEM_USERS_DIR, EDUCT_USERS_FILENAME, eductUsersPath } from './
 /** `required`: a missing file refuses every device instead of turning users off. */
 export type EductUsersLocation = { path: string; required: boolean }
 
-export function eductSystemUsersDir(platform: NodeJS.Platform = process.platform): string | null {
-  return platform === 'win32' ? null : EDUCT_SYSTEM_USERS_DIR
+/** Root's folder for a server that runs as `uid`; none on Windows. */
+export function eductSystemUsersDir(
+  platform: NodeJS.Platform = process.platform,
+  uid: number | null = process.getuid?.() ?? null
+): string | null {
+  return platform === 'win32' || uid === null ? null : join(EDUCT_SYSTEM_USERS_DIR, String(uid))
 }
 
 /** Root's file while its folder exists, else the data folder's. Checked once, when the server starts. */
