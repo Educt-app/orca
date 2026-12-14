@@ -86,7 +86,7 @@ Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado
 - Nas salas, o post guarda quem postou. O turno de cada bot diz `Original human instruction from "<nome>"`, inclusive o de um membro da sala em outro computador, e o histórico da sala que o bot recebe traz a pessoa no autor. Os apps continuam mostrando o post como do dono (o nome nas salas, para as pessoas, é a EDU-1404).
 - O compartilhamento em time do upstream (`src/main/bots/team-share/`) não passa por essa checagem. Ele só liga com o servidor logado numa conta do Orca Cloud que tenha a flag `bots.teamSharing`. Não logue o servidor numa conta assim.
 
-**Pasta do root, no servidor compartilhado.** Quem tem terminal no servidor (um membro ou um agente) roda como o usuário do servidor e pode apagar o arquivo da pasta de dados; sem ele, no próximo reinício, todo aparelho vira dono. Por isso, enquanto existe a pasta `/etc/orca-educt/<uid>`, com o uid do usuário que roda o servidor, o servidor lê os usuários de `/etc/orca-educt/<uid>/educt-users.json`, e a cópia da pasta de dados não vale. O Orca de outro usuário da mesma máquina (testes, o teste de ponta a ponta) continua com a pasta de dados dele. No Windows não há pasta do root.
+**Pasta do root, no servidor compartilhado.** Quem tem terminal no servidor (um membro ou um agente) roda como o usuário do servidor e pode apagar o arquivo da pasta de dados; sem ele, no próximo reinício, todo aparelho vira dono. Por isso, enquanto existe a pasta `/etc/orca-educt/<uid>`, com o uid do usuário que roda o servidor, o servidor lê os usuários de `/etc/orca-educt/<uid>/educt-users.json`, e a cópia da pasta de dados não vale. O Orca de outro usuário da mesma máquina (testes, o teste de ponta a ponta) continua com a pasta de dados dele; no servidor, rode os testes do fork com um usuário que não seja o do servidor. No Windows não há pasta do root.
 
 - O servidor escolhe o arquivo ao subir. Depois de criar a pasta, ou o arquivo dentro dela, reinicie o servidor.
 - Com a pasta sem o arquivo, ou se o servidor não consegue olhar a pasta, o pareamento fica indisponível, como com um arquivo inválido. Nunca libera todo mundo.
@@ -351,7 +351,7 @@ Com os usuários ligados, o servidor grava em `educt-audit.sqlite`, na pasta de 
   - Com o banco fora, a linha que chegou ao journald conta como registrada: quem chamou não tenta de novo, e ela fica só no journald.
   - O conteúdo é o mesmo do banco, inclusive o texto de `terminal.send`. O banco é legível pelo usuário do servidor; o journald, pelo root e pelos grupos `adm` e `systemd-journal`. O journald guarda as linhas pelo tempo da configuração dele, não pelos 365 dias do banco.
   - A cópia protege contra apagar, não contra inventar: um terminal do servidor também escreve no journald com o mesmo serviço. O journald marca o processo de cada linha (`_PID`, `_COMM`), e a linha verdadeira vem do processo do servidor.
-  - Nos testes não há cópia.
+  - No serviço do servidor compartilhado, ponha `LogRateLimitIntervalSec=0` na unidade do systemd. O journald descarta as linhas de um serviço que passa do limite (por padrão, 10.000 em 30 segundos), e um terminal do servidor, que escreve no journald como o mesmo serviço, pode encher esse limite de propósito.
 
 ### Quem pediu o push do agente
 

@@ -42,10 +42,9 @@ export function eductIsJournalStream(fd: number, env: NodeJS.ProcessEnv = proces
   }
 }
 
-/** Checked once, when the audit loads. Off under the test runner, as upstream's row cache is, so a
- *  test gets the same answers wherever it runs. */
+/** Checked once, when the audit loads: off wherever the error output is not journald's, as in a test run. */
 export function eductAuditSystemLog(
-  toJournal: boolean = !process.env.VITEST && eductIsJournalStream(2),
+  toJournal: boolean = eductIsJournalStream(2),
   output: { write: (line: string) => unknown } = process.stderr
 ): EductAuditSystemLog {
   return {

@@ -54,8 +54,8 @@ function main() {
     process.stdout.write(`${USAGE}\n`)
     return
   }
-  printUsersFile(dataPath)
   requireServerFolder(dataPath)
+  printUsersFile(dataPath)
   const file = readUsers(dataPath)
   if (!file) {
     fail('Os usuários estão desligados: cadastre as pessoas antes, com educt-users.mjs add.')

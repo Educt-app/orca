@@ -35,7 +35,7 @@ export function systemUsersDir(dataPath) {
     if (error?.code === 'ENOENT') {
       return null
     }
-    return fail(`Não deu para conferir ${dir} (${error?.code ?? error}).`)
+    return fail(`Não deu para conferir ${dir} (${error?.code ?? error}). Rode com sudo.`)
   }
 }
 

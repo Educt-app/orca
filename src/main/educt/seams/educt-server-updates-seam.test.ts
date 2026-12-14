@@ -9,34 +9,32 @@ import { describe, expect, it } from 'vitest'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 
+/** orcad's updater, its own parts included: whatever lives in its folder. */
+const UPDATER_FOLDER = 'src/main/orcad/updates/'
+
 const WIRED = [
-  // The definitions, and orcad's updater importing its own parts.
-  'src/main/orcad/updates/orcad-remote-updater-eligibility.ts',
-  'src/main/orcad/updates/orcad-remote-updater-staging.ts',
-  'src/main/orcad/updates/orcad-remote-updater.ts',
+  // The shared registry where an updater plugs in.
   'src/main/runtime/hosts/management/remote-server-updater.ts',
-  // Upstream's harness for its updater tests, not part of a running server.
-  'src/main/orcad/updates/testing/orcad-updater-harness-entry.ts',
   // The desktop's, which Orca Dev turns off (eductUpstreamUpdaterRuns).
   'src/main/startup/main-process-preflight.ts'
 ]
 
+const PATTERN = [
+  'configureRemoteServerUpdater',
+  'configureOrcadRemoteUpdater',
+  `orcad-(remote-updater|release)[-a-z]*(\\.[cm]?[jt]s)?['"]`
+].join('|')
+
 describe('Educt server updates', () => {
   it("leaves orcad's remote updater out of the running server", () => {
-    const files = execFileSync(
-      'git',
-      [
-        'grep',
-        '-l',
-        '-E',
-        `configureRemoteServerUpdater|configureOrcadRemoteUpdater|orcad-remote-updater(-eligibility)?['"]`,
-        '--',
-        'src'
-      ],
-      { cwd: ROOT, encoding: 'utf8' }
-    )
+    const files = execFileSync('git', ['grep', '-l', '-E', PATTERN, '--', 'src'], {
+      cwd: ROOT,
+      encoding: 'utf8'
+    })
       .split('\n')
-      .filter((file) => file !== '' && !/\.test\.tsx?$/.test(file))
+      .filter(
+        (file) => file !== '' && !/\.test\.tsx?$/.test(file) && !file.startsWith(UPDATER_FOLDER)
+      )
     expect(files.sort()).toEqual([...WIRED].sort())
   })
 })
