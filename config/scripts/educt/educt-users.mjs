@@ -1,21 +1,23 @@
 #!/usr/bin/env node
 // Educt fork: manage the people in educt-users.json on the server (see EDUCT.md).
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fail, userDataPath } from './educt-user-data.mjs'
 import {
   DEVICES_FILENAME,
   readUsers,
   requireServerFolder,
+  systemUsersDir,
+  usersFilePath,
   writeEductUsers
 } from './educt-users-store.mjs'
 import {
   EDUCT_ROLES,
+  EDUCT_SYSTEM_USERS_DIR,
   eductBindingOf,
   eductParentsIn,
-  eductUserOfDevice,
-  eductUsersPath
+  eductUserOfDevice
 } from '../../../src/main/educt/users/educt-users-file.ts'
 
 const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-data <pasta>]
@@ -28,7 +30,8 @@ const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-
   remove <id>                   apaga o usuário e desliga os aparelhos dele
 
 Pasta de dados: --user-data, ou ORCA_USER_DATA_PATH, ou a do orca-ide serve
-(Linux: $XDG_CONFIG_HOME/orca ou ~/.config/orca).`
+(Linux: $XDG_CONFIG_HOME/orca ou ~/.config/orca).
+Com a pasta ${EDUCT_SYSTEM_USERS_DIR}, o arquivo de usuários fica nela: rode com sudo e --user-data.`
 
 function readDevices(dataPath) {
   const path = join(dataPath, DEVICES_FILENAME)
@@ -71,8 +74,11 @@ function printDevice(device) {
 function list(dataPath) {
   const file = readUsers(dataPath)
   if (!file) {
+    const path = usersFilePath(dataPath)
     process.stdout.write(
-      `Usuários desligados: não existe ${eductUsersPath(dataPath)}. Todo aparelho pareado age como dono.\n`
+      systemUsersDir()
+        ? `Não existe ${path}: com a pasta ${dirname(path)}, o servidor não aceita nenhum aparelho até o arquivo existir.\n`
+        : `Usuários desligados: não existe ${path}. Todo aparelho pareado age como dono.\n`
     )
     return
   }
@@ -131,7 +137,9 @@ function main() {
   const args = process.argv.slice(2)
   const dataPath = userDataPath(args)
   const [command, ...rest] = args
-  process.stdout.write(`Pasta de dados: ${dataPath}\n`)
+  process.stdout.write(
+    `Pasta de dados: ${dataPath}\nArquivo de usuários: ${usersFilePath(dataPath)}\n`
+  )
   if (command === 'list') {
     list(dataPath)
     return
@@ -157,6 +165,11 @@ function main() {
       process.stdout.write(
         'Arquivo criado: a partir de agora todo aparelho pareado sem usuário é recusado.\n'
       )
+      if (systemUsersDir()) {
+        process.stdout.write(
+          'Reinicie o servidor: ele só passa a usar este arquivo ao subir de novo.\n'
+        )
+      }
     }
     process.stdout.write(`Cadastrado: ${id}\n`)
     return

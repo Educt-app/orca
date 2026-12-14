@@ -70,7 +70,7 @@ Todo código novo fica em `src/main/educt/` (servidor e processo principal do ap
 
 ## Usuários
 
-Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado do `orca-devices.json`. Cada aparelho pareado é ligado a um usuário.
+Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado do `orca-devices.json`, ou na pasta do root (abaixo). Cada aparelho pareado é ligado a um usuário.
 
 - O servidor lê o arquivo uma vez ao subir, antes de qualquer aparelho entrar.
 - Se ele sobe sem o arquivo, age como o upstream: todo aparelho pareado age como dono. Criar o arquivo depois liga os usuários na hora.
@@ -85,6 +85,13 @@ Os usuários ficam em `educt-users.json`, na pasta de dados do servidor, ao lado
 - O agente recebe quem escreveu a mensagem: antes das palavras da pessoa vai a linha `[Orca: this message is from "<nome>" (Educt user "<id>", role <papel>). ...]`. O nome sai do carimbo que o servidor põe na mensagem ao receber e do vínculo do aparelho, nunca do que o cliente diz. Vale para a mensagem enviada pelo app num chat, inclusive a que abre um chat novo (pelo desktop ou pelo celular). Não levam a linha: a mensagem que começa com `/` (comando ou skill, porque nada pode vir antes do comando); a enviada pelo CLI (`orca agent send`, `orca agent launch`), que o Orca trata como de um agente; o "enviar tudo" da fila, que junta mensagens de várias pessoas numa só (nele o próprio Orca põe o autor em cada mensagem do lote, `Queued #2 (from <nome>)`); e a mensagem da fila entregue depois de o aparelho ter sido ligado a outra pessoa. A linha avisa que as mensagens que um Stop cortou e o Orca reenvia antes dela (cada uma seguida de `[Request interrupted by user]`) podem ser de outras pessoas.
 - Nas salas, o post guarda quem postou. O turno de cada bot diz `Original human instruction from "<nome>"`, inclusive o de um membro da sala em outro computador, e o histórico da sala que o bot recebe traz a pessoa no autor. Os apps continuam mostrando o post como do dono (o nome nas salas, para as pessoas, é a EDU-1404).
 - O compartilhamento em time do upstream (`src/main/bots/team-share/`) não passa por essa checagem. Ele só liga com o servidor logado numa conta do Orca Cloud que tenha a flag `bots.teamSharing`. Não logue o servidor numa conta assim.
+
+**Pasta do root, no servidor compartilhado.** Quem tem terminal no servidor (um membro ou um agente) roda como o usuário do servidor e pode apagar o arquivo da pasta de dados; sem ele, no próximo reinício, todo aparelho vira dono. Por isso, enquanto a pasta `/etc/orca-educt` existe, o servidor lê os usuários de `/etc/orca-educt/educt-users.json`, e a cópia da pasta de dados não vale (no Windows não há pasta do root).
+
+- O servidor escolhe o arquivo ao subir. Depois de criar a pasta, ou o arquivo dentro dela, reinicie o servidor.
+- Com a pasta sem o arquivo, ou se o servidor não consegue olhar a pasta, o pareamento fica indisponível, como com um arquivo inválido. Nunca libera todo mundo.
+- Os comandos abaixo gravam lá rodados com `sudo` e `--user-data <pasta de dados do servidor>`. O arquivo fica do root, com permissão 640 e o grupo do dono do `orca-devices.json`: o servidor lê e não altera.
+- Para levar um arquivo que já existe: `sudo mkdir -m 755 /etc/orca-educt`, depois `sudo install -o root -g <grupo do servidor> -m 640 <pasta de dados>/educt-users.json /etc/orca-educt/`, e reinicie o servidor.
 
 Comandos, no servidor, na pasta do fork:
 
@@ -104,7 +111,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/educt/educt-u
 Sem `--user-data`, a pasta é a mesma que o `orca-ide serve` usa: `ORCA_USER_DATA_PATH`, ou o padrão do sistema (Linux: `$XDG_CONFIG_HOME/orca` ou `~/.config/orca`). O comando mostra a pasta antes de tudo e só grava:
 
 - numa pasta com `orca-devices.json`;
-- rodando como o usuário dono dessa pasta, sem `sudo`, para o servidor conseguir ler o arquivo;
+- rodando como o usuário dono dessa pasta, sem `sudo`, para o servidor conseguir ler o arquivo (com a pasta do root, só com `sudo`);
 - depois de validar o arquivo com o mesmo leitor do servidor.
 
 O `bind` não troca o dono de um aparelho já ligado, e o `unbind` recusa quando o aparelho continuaria entrando pelo vínculo de outro.

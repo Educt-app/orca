@@ -3,6 +3,9 @@
 import { join } from 'node:path'
 
 export const EDUCT_USERS_FILENAME = 'educt-users.json'
+/** Root's folder for the users on a shared server, out of reach of the server's own user: while it
+ *  exists, the server reads educt-users.json from it and the data folder's copy does not count. */
+export const EDUCT_SYSTEM_USERS_DIR = '/etc/orca-educt'
 
 export type EductRole = 'admin' | 'member' | 'reader'
 export type EductUser = { id: string; name: string; role: EductRole }
