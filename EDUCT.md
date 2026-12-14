@@ -319,7 +319,7 @@ Decisão do Felipe em 10/12/2026: todo turno roda na conta Claude de quem pediu,
 
 ## Auditoria
 
-Com os usuários ligados, o servidor grava em `educt-audit.sqlite`, na mesma pasta, quem pediu o quê, para qual bot e quando. Sem `educt-users.json` ele não grava nada nem cria o arquivo.
+Com os usuários ligados, o servidor grava em `educt-audit.sqlite`, na pasta de dados, quem pediu o quê, para qual bot e quando, e no Linux copia cada linha para o journald (abaixo). Sem `educt-users.json` ele não grava nada nem cria o arquivo.
 
 | Ação no log                                                                                                                                                                                                                                                    | De onde vem                                                                                                                                                                                                                                                                                          |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -344,6 +344,12 @@ Com os usuários ligados, o servidor grava em `educt-audit.sqlite`, na mesma pas
 - O turno é lido duas vezes: quando a resposta dele fecha (assim entra também o turno que outro turno substituiu antes de terminar) e quando o trabalho dele acaba (um comando que ficou rodando em segundo plano). Cada comando entra uma vez. Ficam de fora: o comando que ainda rodava em segundo plano num turno substituído; o turno de uma sessão fechada no meio; o push cujas linhas do git saíram depois do trecho da saída que o diário guarda (um hook de pre-push que imprime muito); e uma linha sem turno marcado que veio depois da próxima mensagem de pessoa.
 - Retenção: 365 dias. As linhas mais antigas saem quando o banco abre (na primeira ação depois que o servidor sobe) e de novo a cada 24 horas, na primeira ação gravada depois disso.
 - Uma falha ao gravar vai para o log do servidor uma vez e não impede a ação. Se o banco não abre, o servidor tenta de novo depois de 1 minuto, e as ações desse intervalo ficam sem registro. Uma sessão de digitação, um comando do agente ou um pedido repetido cuja linha não entrou é tentado de novo na próxima tecla, na próxima leitura do turno ou na próxima tentativa do pedido.
+- **Cópia no log do sistema.** No Linux, cada linha nova vai também para o journald, como uma linha JSON com a etiqueta `orca-educt-audit` (`journalctl -t orca-educt-audit -o cat`), pelo `systemd-cat`. O usuário do servidor apaga o banco, mas não apaga o journald.
+  - A cópia sai também quando o banco não grava. A linha repetida que o banco recusa não sai.
+  - Se o `systemd-cat` cai (inclusive morto por alguém), o servidor abre outro na próxima linha. Se não consegue abrir, avisa no log uma vez e tenta de novo depois de 1 minuto; as linhas desse intervalo ficam só no banco.
+  - O journald guarda as linhas pelo tempo da configuração dele, não pelos 365 dias do banco.
+  - A cópia protege contra apagar, não contra inventar: o usuário do servidor também consegue escrever no journald com a mesma etiqueta.
+  - Fora do Linux não há cópia.
 
 ### Quem pediu o push do agente
 
