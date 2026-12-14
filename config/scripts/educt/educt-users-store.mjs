@@ -43,6 +43,18 @@ export function usersFilePath(dataPath, systemDir = systemUsersDir(dataPath)) {
   return systemDir ? join(systemDir, EDUCT_USERS_FILENAME) : eductUsersPath(dataPath)
 }
 
+// Which file the command uses. The server picks its own when it starts: until it restarts, one that
+// started before root's folder may still read the data folder's copy.
+export function printUsersFile(dataPath) {
+  process.stdout.write(`Arquivo de usuários: ${usersFilePath(dataPath)}\n`)
+  const stale = eductUsersPath(dataPath)
+  if (systemUsersDir(dataPath) && existsSync(stale)) {
+    process.stdout.write(
+      `Atenção: ${stale} ainda existe. Um servidor que subiu antes da pasta do root ainda lê esse arquivo, e as mudanças daqui só valem depois de reiniciar. Apague esse arquivo e reinicie o servidor.\n`
+    )
+  }
+}
+
 export function readUsers(dataPath, systemDir = systemUsersDir(dataPath)) {
   const path = usersFilePath(dataPath, systemDir)
   if (!existsSync(path)) {

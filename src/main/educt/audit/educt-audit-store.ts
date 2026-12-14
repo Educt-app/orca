@@ -75,12 +75,11 @@ export class EductAuditStore {
     }
   }
 
-  /** False for a row whose action and operation were already written. */
-  append(entry: EductAuditEntry): boolean {
+  append(entry: EductAuditEntry): void {
     if (entry.at - this.prunedAt >= DAY_MS) {
       this.prune(entry.at)
     }
-    const result = this.db
+    this.db
       .prepare(
         `INSERT OR IGNORE INTO audit
            (at, user_id, user_name, device_id, bot_id, bot_name, session_id, action, detail, operation)
@@ -98,7 +97,6 @@ export class EductAuditStore {
         entry.detail ? JSON.stringify(entry.detail) : null,
         entry.operation ?? null
       )
-    return Number(result.changes) > 0
   }
 
   close(): void {

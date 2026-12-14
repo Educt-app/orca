@@ -1,13 +1,14 @@
-// Educt fork: a copy of each audit row on the server's error output (EDUCT.md, Auditoria). On the
-// Linux server the service hands that output straight to journald: the server's own user can read the
-// lines but cannot delete them, and has no process or file in between to stop or swap.
+// Educt fork: a copy of each audit row on the server's error output (EDUCT.md, Auditoria), when that
+// output is journald's: under a systemd service the server's own user can read the lines but cannot
+// delete them, and has no process or file in between to stop or swap.
+import { fstatSync } from 'node:fs'
 import type { EductAuditEntry } from './educt-audit-store'
 
 /** Every copied row starts with this: `journalctl -u <service> -o cat | grep '^\[educt-audit\] '`. */
 export const EDUCT_AUDIT_SYSTEM_LOG_PREFIX = '[educt-audit] '
 
 export type EductAuditSystemLog = {
-  /** Whether the copy went out; false off Linux, where nothing is copied. */
+  /** Whether the copy went to journald; false where the error output is anything else. */
   write: (entry: EductAuditEntry) => boolean
 }
 
@@ -26,15 +27,30 @@ export function eductAuditSystemLogLine(entry: EductAuditEntry): string {
   })}\n`
 }
 
-/** `platform` null turns the copy off: the test runner's default, as upstream's row cache does, so a
- *  test gets the same answers on every platform. */
+/** Whether `fd` is the stream systemd hands to journald, which it names in JOURNAL_STREAM as
+ *  `<device>:<inode>`. A terminal, a file or /dev/null is not. */
+export function eductIsJournalStream(fd: number, env: NodeJS.ProcessEnv = process.env): boolean {
+  const named = env.JOURNAL_STREAM
+  if (!named) {
+    return false
+  }
+  try {
+    const info = fstatSync(fd, { bigint: true })
+    return named === `${info.dev}:${info.ino}`
+  } catch {
+    return false
+  }
+}
+
+/** Checked once, when the audit loads. Off under the test runner, as upstream's row cache is, so a
+ *  test gets the same answers wherever it runs. */
 export function eductAuditSystemLog(
-  platform: NodeJS.Platform | null = process.env.VITEST ? null : process.platform,
+  toJournal: boolean = !process.env.VITEST && eductIsJournalStream(2),
   output: { write: (line: string) => unknown } = process.stderr
 ): EductAuditSystemLog {
   return {
     write: (entry) => {
-      if (platform !== 'linux') {
+      if (!toJournal) {
         return false
       }
       try {

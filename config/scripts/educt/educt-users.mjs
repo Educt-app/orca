@@ -6,6 +6,7 @@ import process from 'node:process'
 import { fail, userDataPath } from './educt-user-data.mjs'
 import {
   DEVICES_FILENAME,
+  printUsersFile,
   readUsers,
   requireServerFolder,
   systemUsersDir,
@@ -17,8 +18,7 @@ import {
   EDUCT_SYSTEM_USERS_DIR,
   eductBindingOf,
   eductParentsIn,
-  eductUserOfDevice,
-  eductUsersPath
+  eductUserOfDevice
 } from '../../../src/main/educt/users/educt-users-file.ts'
 
 const USAGE = `Uso: node config/scripts/educt/educt-users.mjs <comando> [--user-data <pasta>]
@@ -135,24 +135,12 @@ function unbind(dataPath, file, deviceId) {
   revokeHint([deviceId])
 }
 
-// The server picks its file when it starts: until it restarts, it may still read the data folder's.
-function warnStaleCopy(dataPath) {
-  const stale = eductUsersPath(dataPath)
-  if (systemUsersDir(dataPath) && existsSync(stale)) {
-    process.stdout.write(
-      `Atenção: ${stale} ainda existe. Um servidor que subiu antes da pasta do root ainda lê esse arquivo, e as mudanças daqui só valem depois de reiniciar. Apague esse arquivo e reinicie o servidor.\n`
-    )
-  }
-}
-
 function main() {
   const args = process.argv.slice(2)
   const dataPath = userDataPath(args)
   const [command, ...rest] = args
-  process.stdout.write(
-    `Pasta de dados: ${dataPath}\nArquivo de usuários: ${usersFilePath(dataPath)}\n`
-  )
-  warnStaleCopy(dataPath)
+  process.stdout.write(`Pasta de dados: ${dataPath}\n`)
+  printUsersFile(dataPath)
   if (command === 'list') {
     list(dataPath)
     return

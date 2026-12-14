@@ -449,7 +449,10 @@
 9 src/main/dsh/hook-service.ts
 1 src/main/educt/accounts/educt-claude-accounts.ts # Educt fork: loadEductClaudeAccounts reads educt-claude-accounts.json once as pairing loads, before any device signs in
 1 src/main/educt/audit/educt-audit-store.ts # Educt fork audit: chmod 0600 of the database files, once when it opens
-2 src/main/educt/users/educt-device-registry.ts # Educt fork: loadEductChatOwners and loadEductClaudeAccounts read educt-chat-owners.json and educt-claude-accounts.json once as pairing loads, before any device signs in
+1 src/main/educt/audit/educt-audit-system-log.ts # Educt fork: eductIsJournalStream fstats the error output once, when the audit loads, to see whether it is journald's
+1 src/main/educt/audit/educt-audit.ts # Educt fork: eductAuditSystemLog runs that one check when the audit loads
+3 src/main/educt/users/educt-device-registry.ts # Educt fork: eductUsersLocation, loadEductChatOwners and loadEductClaudeAccounts check root's users folder and read educt-chat-owners.json and educt-claude-accounts.json once as pairing loads, before any device signs in
+1 src/main/educt/users/educt-users-location.ts # Educt fork: folderExists stats root's users folder once as pairing loads
 2 src/main/emulator/android/android-avd-boot.ts
 2 src/main/emulator/android/android-command-runner.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts

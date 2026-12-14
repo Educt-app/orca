@@ -200,6 +200,7 @@
 4 src/main/devin/hook-config-json.ts
 3 src/main/dsh/hook-service.ts
 2 src/main/educt/accounts/educt-claude-accounts.ts # once at server start, in the data folder: exists and read educt-claude-accounts.json before any device signs in; writes use fs/promises
+1 src/main/educt/audit/educt-audit-system-log.ts # once when the audit loads: fstat the error output to see whether it is journald's (JOURNAL_STREAM)
 2 src/main/educt/chats/educt-chat-owners.ts # once at server start, in the data folder: exists and read educt-chat-owners.json before any device signs in; writes use fs/promises
 1 src/main/educt/users/educt-users-location.ts # once at server start: stat root's folder to pick which educt-users.json the server reads
 2 src/main/educt/users/educt-users-reader.ts # once at server start: stat and read educt-users.json before any device signs in; later reloads use fs/promises

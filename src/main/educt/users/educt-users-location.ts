@@ -14,10 +14,11 @@ export function eductSystemUsersDir(
   return platform === 'win32' || uid === null ? null : join(EDUCT_SYSTEM_USERS_DIR, String(uid))
 }
 
-/** Root's file while its folder exists, else the data folder's. Checked once, when the server starts. */
+/** Root's file while its folder exists, else the data folder's. Checked once, when the server starts;
+ *  never under the test runner, so a test on the server's machine keeps its own folder. */
 export function eductUsersLocation(
   userDataPath: string,
-  systemDir: string | null = eductSystemUsersDir()
+  systemDir: string | null = process.env.VITEST ? null : eductSystemUsersDir()
 ): EductUsersLocation {
   if (systemDir !== null && folderExists(systemDir)) {
     return { path: join(systemDir, EDUCT_USERS_FILENAME), required: true }
