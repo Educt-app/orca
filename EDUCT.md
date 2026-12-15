@@ -408,9 +408,28 @@ Uma vez por semana, com a última release estável do upstream.
 7. Conferir se o upstream lançou algo que substitui o nosso código: a [issue #23633](https://github.com/stablyai/orca/issues/23633) ("Multiplayer") e o compartilhamento em time (`src/main/bots/team-share/`, ligado pela flag `bots.teamSharing` da conta no Orca Cloud).
 8. Rodar a seção "Compilar e testar o servidor".
 9. Abrir o PR de `sync/<tag>` para `educt` e mergear com merge commit, nunca com squash. O squash tira a tag do histórico da `educt`, e a próxima sincronização repete todos os conflitos.
+10. Desligar os fluxos novos que a sincronização trouxe (seção GitHub Actions). Um fluxo novo do upstream chega ligado.
 
 O clone é parcial (`--filter=blob:none`): `git log -S` e `git log -p` no histórico do upstream baixam um arquivo por vez e levam muitos minutos. Prefira `git diff <tag-antiga> <tag-nova> -- <caminho>`.
 
 ## GitHub Actions
 
-Ficam desligadas neste fork. Os workflows são os do upstream e usam segredos e máquinas deles.
+Ligadas desde 15/12/2026, só para os fluxos da Educt (arquivos `.github/workflows/educt-*.yml`). O repositório é público, então os minutos são gratuitos. Os fluxos do upstream ficam desligados um a um: usam segredos e publicam nos repositórios deles.
+
+- **Desligar os do upstream.** Ligar as Actions liga todos os fluxos do upstream de uma vez, e uma sincronização pode trazer fluxos novos. Rode depois de ligar as Actions e depois de cada sincronização:
+
+  ```bash
+  gh workflow list --repo Educt-app/orca --all --limit 200 --json id,path,state \
+    --jq '.[] | select(.state == "active") | "\(.id) \(.path)"' \
+    | grep -v -E '/(educt-[^/]*|qualified-orcad-template|node-server-tests)\.ya?ml$' \
+    | while read -r id file; do gh workflow disable "$id" --repo Educt-app/orca; done
+  ```
+
+  Ficam ligados, além dos nossos, os dois do upstream que o nosso fluxo chama: `qualified-orcad-template.yml` e `node-server-tests.yml`. Os dois só leem o repositório e não usam segredo.
+
+- **Servidor para WSL e SSH (`educt-server-template.yml`).** O app desktop instala um servidor do Orca dentro de cada distribuição do WSL e em cada host SSH. Esse servidor vem empacotado no app, na pasta `orcad-template`, com os arquivos de todas as plataformas (Linux x64 e ARM, macOS e Windows). O fluxo gera essa pasta com o código do fork, pelo mesmo caminho do upstream (compila em cada plataforma e roda os testes do servidor em cada uma), e guarda o resultado por 30 dias no artefato `educt-orcad-template`. Roda à mão (`gh workflow run educt-server-template.yml --repo Educt-app/orca --ref <branch>`) e em todo PR que muda o próprio arquivo.
+- **Usar a pasta num build do Windows.** Um build do fork feito no Windows sem essa pasta abre, mas recusa os hosts WSL ("arquivos do servidor ausentes"). Baixe o artefato (`gh run download <id do run> --repo Educt-app/orca --name educt-orcad-template --dir orcad-template`) e ponha a pasta em `resources\orcad-template`, ao lado do `app.asar` do app empacotado. Num build rodado da pasta do código, ponha em `out\orcad-template`. A pasta tem que sair do mesmo commit do app.
+- **Limites:**
+  - O Orca Dev (nome, pasta de dados e instalador próprios) ainda não existe para Windows. Um build do fork feito no Windows se chama "Orca", abre a pasta de dados do Orca oficial e mantém o atualizador do upstream ligado, que instala o Orca oficial por cima.
+  - O instalador do upstream instala na pasta `Programs\orca`, tirada do `name` do `package.json`, a mesma do Orca oficial, e o desinstalador encerra todo `Orca.exe` do usuário. Um Orca Dev para Windows precisa mudar esses pontos antes de conviver com o oficial.
+  - O `.dmg` do Mac continua gerado à mão (seção App desktop da Educt).
