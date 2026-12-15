@@ -1,0 +1,65 @@
+# Educt fork: builds the fork's server files for every platform (the `orcad-template` folder the
+# desktop app installs on WSL and SSH hosts) with upstream's own qualification workflow, and keeps
+# them as one artifact. Upstream's workflows stay disabled in this repository (EDUCT.md, "GitHub
+# Actions"); this one calls the two it needs as reusable workflows.
+name: Educt server template
+
+# By hand only: on a pull request upstream's workflow would skip every platform this change does not
+# touch, and the template needs them all.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# One run per commit: a later run on the same branch must not cancel the files of an earlier commit.
+concurrency:
+  group: educt-server-template-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  template:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qualified-orcad-template.yml
+    with:
+      ref: ${{ github.sha }}
+
+  keep:
+    needs: template
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: orcad-template
+      # A Windows desktop deploys the Linux x64 files to WSL; without them the folder is no use there.
+      - name: Check the Linux x64 server is in the template
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '.targets | has("linux-x64-glibc")' orcad-template/orcad-template.json >/dev/null
+          {
+            echo '### Educt server template'
+            echo "Commit: \`${COMMIT}\`"
+            echo '```'
+            jq -r '.targets | keys[]' orcad-template/orcad-template.json
+            du -sh orcad-template
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          COMMIT: ${{ github.sha }}
+      # Upstream keeps its artifact a week; this copy outlives a slow round of tests on Windows.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: educt-orcad-template
+          path: orcad-template/
+          # The per-target .server-target and .runtime-node markers are dotfiles.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+          # A re-run of this job replaces its own upload.
+          overwrite: true
