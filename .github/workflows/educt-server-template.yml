@@ -57,9 +57,11 @@ jobs:
             echo "::error::lanes_run must be a run id, got '$LANES_RUN'"
             exit 1
           fi
-          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN" --jq .head_sha)"
-          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::run $LANES_RUN names no commit"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN" --jq '"\(.path) \(.head_sha)"')"
+          sha="${run##* }"
+          # Another workflow's run may have built a ref of its own: its head commit says nothing.
+          if [[ "${run% *}" != '.github/workflows/educt-server-template.yml' || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::run $LANES_RUN is not a run of this workflow"
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -81,7 +83,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/educt"
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN/jobs?per_page=100" \
-            --jq '.jobs[] | {name, status, conclusion}' > "$RUNNER_TEMP/educt/jobs.ndjson"
+            --jq '.jobs[] | {name, status, conclusion, runner_id}' > "$RUNNER_TEMP/educt/jobs.ndjson"
           jq -s . "$RUNNER_TEMP/educt/jobs.ndjson" > "$RUNNER_TEMP/educt/jobs.json"
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN/artifacts?per_page=100" \
             --jq '.artifacts[] | select(.expired | not) | .name' > "$RUNNER_TEMP/educt/artifacts.txt"
@@ -98,13 +100,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          lanes=("$RUNNER_TEMP"/orcad-prebuild-lanes/*)
-          if (( ${#lanes[@]} == 0 )); then
-            echo "::error::run $LANES_RUN holds no platform files (orcad-prebuild-*)"
-            exit 1
-          fi
-          node config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs "${lanes[@]}"
           {
             echo '### Educt server template'
             echo
@@ -116,10 +111,24 @@ jobs:
             --root "$GITHUB_WORKSPACE" \
             --jobs "$RUNNER_TEMP/educt/jobs.json" \
             --artifacts "$RUNNER_TEMP/educt/artifacts.json" \
-            --prebuilds out/orcad-prebuilds \
+            --lanes "$RUNNER_TEMP/orcad-prebuild-lanes" \
             --own-job template
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+      - name: Merge the platforms' files
+        shell: bash
+        run: |
+          set -euo pipefail
+          # What an earlier attempt left of a platform that got no machine this time.
+          IFS=',' read -r -a stale <<< "$STALE"
+          for name in "${stale[@]}"; do
+            if [[ "$name" =~ ^orcad-prebuild-[A-Za-z0-9._-]+$ ]]; then
+              rm -rf "${RUNNER_TEMP:?}/orcad-prebuild-lanes/$name"
+            fi
+          done
+          node config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs "$RUNNER_TEMP"/orcad-prebuild-lanes/*
+        env:
+          STALE: ${{ steps.plan.outputs.stale }}
       - name: Collect the phone page and the Windows addons
         shell: bash
         run: |
