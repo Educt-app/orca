@@ -410,7 +410,7 @@ Uma vez por semana, com a última release estável do upstream.
 9. Antes de abrir o PR, listar os fluxos novos do upstream e ler os gatilhos de cada um: `git diff --name-only --diff-filter=A <tag-antiga> <tag-nova> -- .github/workflows`. Um fluxo novo chega ligado: o que tem gatilho de PR roda no próprio PR da sincronização, e os outros rodam entre o merge e o passo 11.
 10. Abrir o PR de `sync/<tag>` para `educt` e mergear com merge commit, nunca com squash. O squash tira a tag do histórico da `educt`, e a próxima sincronização repete todos os conflitos.
 11. Logo depois do merge, desligar os fluxos novos (comando da seção GitHub Actions).
-12. Rodar o `educt-server-template.yml` na `educt` e conferir o artefato. Ele depende de dois fluxos do upstream, que a sincronização pode ter mudado.
+12. Rodar o `educt-server-template.yml` na `educt` e conferir o artefato. Ele chama o `node-server-tests.yml` do upstream e usa os scripts de montagem do upstream, que a sincronização pode ter mudado.
 
 O clone é parcial (`--filter=blob:none`): `git log -S` e `git log -p` no histórico do upstream baixam um arquivo por vez e levam muitos minutos. Prefira `git diff <tag-antiga> <tag-nova> -- <caminho>`.
 
@@ -423,13 +423,17 @@ Ligadas desde 15/12/2026, só para os fluxos da Educt (arquivos `.github/workflo
   ```bash
   gh workflow list --repo Educt-app/orca --all --limit 200 --json id,path,state \
     --jq '.[] | select(.state == "active") | "\(.id) \(.path)"' \
-    | grep -v -E '/(educt-[^/]*|qualified-orcad-template|node-server-tests)\.ya?ml$' \
+    | grep -v -E '/educt-[^/]*\.ya?ml$' \
     | while read -r id file; do gh workflow disable "$id" --repo Educt-app/orca; done
   ```
 
-  Ficam ligados, além dos nossos, os dois do upstream que o nosso fluxo chama: `qualified-orcad-template.yml` e `node-server-tests.yml`. Os dois só leem o repositório e não usam segredo. O `node-server-tests.yml` também roda sozinho: todo dia às 11:30 UTC, na `educt`, e quando um PR que mexe no servidor é aberto, reaberto ou sai de rascunho. Ele compila e testa o servidor nas seis plataformas.
+  Nenhum fluxo do upstream fica ligado. O nosso fluxo chama um deles (`node-server-tests.yml`), e um fluxo desligado continua podendo ser chamado por outro: desligado, ele só deixa de rodar sozinho (todo dia e nos PRs que mexem no servidor).
 
-- **Servidor para WSL e SSH (`educt-server-template.yml`).** O app desktop instala um servidor do Orca dentro de cada distribuição do WSL e em cada host SSH. Esse servidor vem empacotado no app, na pasta `orcad-template`, com os arquivos de todas as plataformas (Linux x64 e ARM, macOS e Windows). O fluxo gera essa pasta com o código do fork, pelo mesmo caminho do upstream (compila em cada plataforma e roda os testes do servidor em cada uma), e guarda o resultado por 30 dias no artefato `educt-orcad-template`. Roda só à mão: `gh workflow run educt-server-template.yml --repo Educt-app/orca --ref <branch>`. Num PR, o fluxo do upstream pularia as plataformas que o PR não toca, e a pasta precisa de todas. Leva em torno de 40 minutos.
+- **Servidor para WSL e SSH (`educt-server-template.yml`).** O app desktop instala um servidor do Orca dentro de cada distribuição do WSL e em cada host SSH. Esse servidor vem empacotado no app, na pasta `orcad-template`, com os arquivos de cada plataforma (Linux x64 e ARM, macOS e Windows). O fluxo gera essa pasta com o código do fork em duas etapas: o fluxo do upstream compila e testa o servidor em cada plataforma, e depois o nosso junta as plataformas que compilaram e guarda a pasta por 30 dias no artefato `educt-orcad-template`.
+  - Roda só à mão: `gh workflow run educt-server-template.yml --repo Educt-app/orca --ref <branch>`. Num PR, o fluxo do upstream pularia as plataformas que o PR não toca.
+  - O GitHub muitas vezes não entrega máquina de macOS a este repositório: os dois jobs de macOS ficam 15 minutos na fila e são cancelados. A execução termina vermelha, mas a pasta sai com Linux e Windows, e o resumo da execução diz quais plataformas entraram e quais faltaram. O fluxo só recusa montar quando falta o Linux x64, que é o que o WSL usa.
+  - Para montar de novo com o que uma execução anterior já compilou, sem compilar outra vez: `-f lanes_run=<id da execução>`. A pasta sai com o código do commit daquela execução.
+  - Uma pasta sem todas as plataformas serve para pôr num app já empacotado (abaixo). O empacotamento do app pelo `electron-builder` exige todas.
 - **Usar a pasta num build do Windows.** Um build do fork feito no Windows sem essa pasta abre, mas recusa os hosts WSL ("arquivos do servidor ausentes"). Baixe o artefato (`gh run download <id do run> --repo Educt-app/orca --name educt-orcad-template --dir orcad-template`) e ponha a pasta em `resources\orcad-template`, ao lado do `app.asar` do app empacotado. Num build rodado da pasta do código, ponha em `out\orcad-template`. A pasta tem que sair do mesmo commit do app.
 - **Limites:**
   - O Orca Dev (nome, pasta de dados e instalador próprios) ainda não existe para Windows. Um build do fork feito no Windows se chama "Orca", abre a pasta de dados do Orca oficial e mantém o atualizador do upstream ligado, que instala o Orca oficial por cima.
