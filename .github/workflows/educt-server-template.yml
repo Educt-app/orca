@@ -4,20 +4,19 @@
 # Actions"); this one calls the two it needs as reusable workflows.
 name: Educt server template
 
+# By hand only: on a pull request upstream's workflow would skip every platform this change does not
+# touch, and the template needs them all.
 on:
   workflow_dispatch:
-  # A change to this file proves itself before it merges.
-  pull_request:
-    paths:
-      - '.github/workflows/educt-server-template.yml'
 
 permissions:
   contents: read
   actions: read
 
+# One run per commit: a later run on the same branch must not cancel the files of an earlier commit.
 concurrency:
-  group: educt-server-template-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: educt-server-template-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   template:
@@ -26,7 +25,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
-      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      ref: ${{ github.sha }}
 
   keep:
     needs: template
@@ -52,7 +51,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
         env:
-          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          COMMIT: ${{ github.sha }}
       # Upstream keeps its artifact a week; this copy outlives a slow round of tests on Windows.
       - uses: actions/upload-artifact@v7
         with:
@@ -62,3 +61,5 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+          # A re-run of this job replaces its own upload.
+          overwrite: true
