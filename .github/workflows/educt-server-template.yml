@@ -1,13 +1,19 @@
-# Educt fork: builds the fork's server files for every platform (the `orcad-template` folder the
-# desktop app installs on WSL and SSH hosts) with upstream's own qualification workflow, and keeps
-# them as one artifact. Upstream's workflows stay disabled in this repository (EDUCT.md, "GitHub
-# Actions"); this one calls the two it needs as reusable workflows.
+# Educt fork: builds the fork's server files (the `orcad-template` folder the desktop app installs
+# on WSL and SSH hosts) and keeps them as one artifact. Upstream's own workflow compiles and tests
+# the server on each platform; this one then puts together the platforms that built. Upstream's
+# workflows stay disabled in this repository (EDUCT.md, "GitHub Actions"): a disabled workflow can
+# still be called.
 name: Educt server template
 
 # By hand only: on a pull request upstream's workflow would skip every platform this change does not
-# touch, and the template needs them all.
+# touch.
 on:
   workflow_dispatch:
+    inputs:
+      lanes_run:
+        description: Id of an earlier run of this workflow whose platform files to put together again, instead of building them (its commit is the one used)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -15,48 +21,106 @@ permissions:
 
 # One run per commit: a later run on the same branch must not cancel the files of an earlier commit.
 concurrency:
-  group: educt-server-template-${{ github.sha }}
+  group: educt-server-template-${{ github.sha }}-${{ inputs.lanes_run }}
   cancel-in-progress: false
 
 jobs:
-  template:
+  lanes:
+    if: inputs.lanes_run == ''
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/qualified-orcad-template.yml
+    uses: ./.github/workflows/node-server-tests.yml
     with:
       ref: ${{ github.sha }}
+      build_template: true
 
-  keep:
-    needs: template
+  template:
+    needs: lanes
+    # GitHub often hands this repository no macOS machine, and upstream's workflow then fails as a
+    # whole. The Linux and Windows files are still there, and WSL needs only the Linux ones.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GH_TOKEN: ${{ github.token }}
+      LANES_RUN: ${{ inputs.lanes_run || github.run_id }}
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: orcad-template
-          path: orcad-template
-      # A Windows desktop deploys the Linux x64 files to WSL; without them the folder is no use there.
-      - name: Check the Linux x64 server is in the template
+      # The files of an earlier run go with that run's code, not with this branch's.
+      - name: Find the commit the platform files were built from
+        id: source
         shell: bash
         run: |
           set -euo pipefail
-          jq -e '.targets | has("linux-x64-glibc")' orcad-template/orcad-template.json >/dev/null
+          if [[ ! "$LANES_RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::lanes_run must be a run id, got '$LANES_RUN'"
+            exit 1
+          fi
+          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN" --jq .head_sha)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Collect every platform's files
+        uses: actions/download-artifact@v8
+        with:
+          pattern: orcad-prebuild-*
+          path: ${{ runner.temp }}/orcad-prebuild-lanes
+          run-id: ${{ env.LANES_RUN }}
+          github-token: ${{ github.token }}
+      # Present only when the Windows machines built; a template without Windows targets needs none.
+      - name: Collect the Windows addons and the phone page
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch() {
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN/artifacts?per_page=100" \
+              --jq '.artifacts[].name' | grep -qx "$1"; then
+              gh run download "$LANES_RUN" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$2"
+            else
+              echo "::notice::no $1 in run $LANES_RUN"
+            fi
+          }
+          fetch orcad-windows-process-tree .build/windows-process-tree
+          fetch orcad-windows-cli-launcher .build/windows-cli-launcher
+          fetch orcad-windows-security .build/windows-security
+          fetch orcad-windows-registry .build/windows-registry
+          fetch orcad-mobile-web-bundle out/mobile-web
+      - name: Build the template for the platforms that built
+        shell: bash
+        run: |
+          set -euo pipefail
+          node config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs "$RUNNER_TEMP"/orcad-prebuild-lanes/*
+          # Upstream's own list of platforms; a slot outside it (glibc 2.17) rides along with its base.
+          all="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON -e "import('./src/shared/node-runtime/node-runtime-pin.ts').then((pin) => console.log(pin.ORCAD_TEMPLATE_TARGETS.join(',')))")"
+          targets="$(jq -r --arg all "$all" '[.slots | keys[] | select(. as $slot | ($all | split(",")) | index($slot))] | join(",")' out/orcad-prebuilds/manifest.json)"
+          missing="$(jq -rn --arg all "$all" --arg have "$targets" '[($all | split(","))[] | select(. as $target | ($have | split(",")) | index($target) | not)] | join(", ")')"
+          if [[ ",$targets," != *,linux-x64-glibc,* ]]; then
+            echo "::error::no Linux x64 files in run $LANES_RUN (got: $targets); WSL needs them"
+            exit 1
+          fi
+          pnpm build:orcad-prebuilds --require-slots "$targets"
+          if jq -e '.slots | has("linux-x64-glibc217")' out/orcad-prebuilds/manifest.json >/dev/null; then
+            pnpm build:orcad-prebuilds --require-slots linux-x64-glibc217
+          fi
+          pnpm build:orcad-template --targets "$targets"
           {
             echo '### Educt server template'
-            echo "Commit: \`${COMMIT}\`"
+            echo "Commit: \`${SOURCE_SHA}\`"
+            echo "Platforms in it: ${targets//,/, }"
+            echo "Platforms missing: ${missing:-none}"
             echo '```'
-            jq -r '.targets | keys[]' orcad-template/orcad-template.json
-            du -sh orcad-template
+            du -sh out/orcad-template
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
         env:
-          COMMIT: ${{ github.sha }}
-      # Upstream keeps its artifact a week; this copy outlives a slow round of tests on Windows.
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
       - uses: actions/upload-artifact@v7
         with:
           name: educt-orcad-template
-          path: orcad-template/
+          path: out/orcad-template/
           # The per-target .server-target and .runtime-node markers are dotfiles.
           include-hidden-files: true
           if-no-files-found: error
