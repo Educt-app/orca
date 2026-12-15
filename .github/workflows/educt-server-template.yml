@@ -57,12 +57,35 @@ jobs:
             echo "::error::lanes_run must be a run id, got '$LANES_RUN'"
             exit 1
           fi
-          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN" --jq .head_sha)" >> "$GITHUB_OUTPUT"
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN" --jq .head_sha)"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::run $LANES_RUN names no commit"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
+      # This workflow's own script: the commit above may predate it.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: .build/educt-workflow
+          sparse-checkout: config/scripts/educt
+          persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
+      - name: Read what the platforms' run left
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/educt"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN/jobs?per_page=100" \
+            --jq '.jobs[] | {name, status, conclusion}' > "$RUNNER_TEMP/educt/jobs.ndjson"
+          jq -s . "$RUNNER_TEMP/educt/jobs.ndjson" > "$RUNNER_TEMP/educt/jobs.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .name' > "$RUNNER_TEMP/educt/artifacts.txt"
+          jq -R -s 'split("\n") | map(select(. != ""))' "$RUNNER_TEMP/educt/artifacts.txt" > "$RUNNER_TEMP/educt/artifacts.json"
       - name: Collect every platform's files
         uses: actions/download-artifact@v8
         with:
@@ -70,53 +93,64 @@ jobs:
           path: ${{ runner.temp }}/orcad-prebuild-lanes
           run-id: ${{ env.LANES_RUN }}
           github-token: ${{ github.token }}
-      # Present only when the Windows machines built; a template without Windows targets needs none.
-      - name: Collect the Windows addons and the phone page
+      - name: Decide what goes in
+        id: plan
         shell: bash
         run: |
           set -euo pipefail
-          fetch() {
-            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LANES_RUN/artifacts?per_page=100" \
-              --jq '.artifacts[].name' | grep -qx "$1"; then
-              gh run download "$LANES_RUN" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$2"
-            else
-              echo "::notice::no $1 in run $LANES_RUN"
-            fi
-          }
-          fetch orcad-windows-process-tree .build/windows-process-tree
-          fetch orcad-windows-cli-launcher .build/windows-cli-launcher
-          fetch orcad-windows-security .build/windows-security
-          fetch orcad-windows-registry .build/windows-registry
-          fetch orcad-mobile-web-bundle out/mobile-web
-      - name: Build the template for the platforms that built
-        shell: bash
-        run: |
-          set -euo pipefail
-          node config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs "$RUNNER_TEMP"/orcad-prebuild-lanes/*
-          # Upstream's own list of platforms; a slot outside it (glibc 2.17) rides along with its base.
-          all="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON -e "import('./src/shared/node-runtime/node-runtime-pin.ts').then((pin) => console.log(pin.ORCAD_TEMPLATE_TARGETS.join(',')))")"
-          targets="$(jq -r --arg all "$all" '[.slots | keys[] | select(. as $slot | ($all | split(",")) | index($slot))] | join(",")' out/orcad-prebuilds/manifest.json)"
-          missing="$(jq -rn --arg all "$all" --arg have "$targets" '[($all | split(","))[] | select(. as $target | ($have | split(",")) | index($target) | not)] | join(", ")')"
-          if [[ ",$targets," != *,linux-x64-glibc,* ]]; then
-            echo "::error::no Linux x64 files in run $LANES_RUN (got: $targets); WSL needs them"
+          shopt -s nullglob
+          lanes=("$RUNNER_TEMP"/orcad-prebuild-lanes/*)
+          if (( ${#lanes[@]} == 0 )); then
+            echo "::error::run $LANES_RUN holds no platform files (orcad-prebuild-*)"
             exit 1
           fi
-          pnpm build:orcad-prebuilds --require-slots "$targets"
-          if jq -e '.slots | has("linux-x64-glibc217")' out/orcad-prebuilds/manifest.json >/dev/null; then
-            pnpm build:orcad-prebuilds --require-slots linux-x64-glibc217
-          fi
-          pnpm build:orcad-template --targets "$targets"
+          node config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs "${lanes[@]}"
           {
             echo '### Educt server template'
+            echo
             echo "Commit: \`${SOURCE_SHA}\`"
-            echo "Platforms in it: ${targets//,/, }"
-            echo "Platforms missing: ${missing:-none}"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+            .build/educt-workflow/config/scripts/educt/educt-server-template-plan.mjs \
+            --root "$GITHUB_WORKSPACE" \
+            --jobs "$RUNNER_TEMP/educt/jobs.json" \
+            --artifacts "$RUNNER_TEMP/educt/artifacts.json" \
+            --prebuilds out/orcad-prebuilds \
+            --own-job template
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+      - name: Collect the phone page and the Windows addons
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$LANES_RUN" --repo "$GITHUB_REPOSITORY" --name orcad-mobile-web-bundle --dir out/mobile-web
+          if [[ "$WINDOWS" == 'true' ]]; then
+            while read -r name; do
+              gh run download "$LANES_RUN" --repo "$GITHUB_REPOSITORY" --name "$name" --dir ".build/${name#orcad-}"
+            done < <(jq -r '.[] | select(startswith("orcad-windows-"))' "$RUNNER_TEMP/educt/artifacts.json")
+          fi
+        env:
+          WINDOWS: ${{ steps.plan.outputs.windows }}
+      - name: Build the template
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm build:orcad-prebuilds --require-slots "$TARGETS"
+          if [[ -n "$COMPAT" ]]; then
+            pnpm build:orcad-prebuilds --require-slots "$COMPAT"
+          fi
+          pnpm build:orcad-template --targets "$TARGETS"
+          {
+            echo 'What the template holds:'
             echo '```'
+            jq -r '.targets | keys[]' out/orcad-template/orcad-template.json
             du -sh out/orcad-template
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
         env:
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          TARGETS: ${{ steps.plan.outputs.targets }}
+          COMPAT: ${{ steps.plan.outputs.compat }}
       - uses: actions/upload-artifact@v7
         with:
           name: educt-orcad-template
