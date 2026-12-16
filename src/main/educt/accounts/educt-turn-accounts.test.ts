@@ -253,6 +253,31 @@ it("leaves the server window's message to upstream", async () => {
   expect(await eductClaudeLaunchAccount(eductTurnAccount('chat'), ROUTER, {})).toBeNull()
 })
 
+it("runs Orca's own turn to a bot on the chat's person, and a new bot's first one on the server's", async () => {
+  // A new bot's chat: no one has asked in it, and its first turn is Orca's.
+  await eductHandingOver('chat', sent('first', { origin: 'bot-created' }))
+  expect(eductTurnAccount('chat')).toBeUndefined()
+  expect(home('identity')).toBeNull()
+  expect(await eductClaudeLaunchAccount(eductTurnAccount('chat'), ROUTER, {})).toBeNull()
+  // Once a person has asked, a card's answer or a hand-over goes on on that person's account.
+  for (const origin of ['card-answer', 'took-over'] as const) {
+    await eductHandingOver('chat', sent(`${origin}-ana`, typedBy('ana')))
+    await eductHandingOver('chat', sent(origin, { origin }))
+    expect(eductTurnAccount('chat')).toEqual({ accountId: 'acc-ana' })
+  }
+  // A person with no Claude account doesn't get it on the server's.
+  await eductHandingOver('chat', sent('adm', typedBy('adm')))
+  await eductHandingOver('chat', sent('card', { origin: 'card-answer' }))
+  expect(eductTurnAccount('chat')).toBe('missing')
+  // After a restart no one knows the chat's person: Orca's turn has none, a continue doesn't run.
+  resetEductTurnAccounts()
+  await eductHandingOver('chat', sent('card-2', { origin: 'card-answer' }))
+  expect(eductTurnAccount('chat')).toBeUndefined()
+  resetEductTurnAccounts()
+  await eductHandingOver('chat', sent('continue', {}))
+  expect(eductTurnAccount('chat')).toBe('missing')
+})
+
 it('leaves the launch to upstream while users are off', async () => {
   const off = mkdtempSync(join(tmpdir(), 'educt-turn-accounts-off-'))
   try {

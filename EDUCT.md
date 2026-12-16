@@ -313,6 +313,7 @@ Decisão do Felipe em 10/12/2026: todo turno roda na conta Claude de quem pediu,
   - se o `educt-claude-accounts.json` não puder ser lido, ninguém tem conta até ele ser corrigido e o servidor reiniciar; o primeiro login de alguém nesse tempo termina com erro e deixa a conta sem dono (o admin apaga a conta e a pessoa entra de novo, porque o mesmo login é recusado como já adicionado).
 - **Limites:**
   - automação, correio de outro agente e a janela do próprio servidor não têm pessoa: rodam na conta escolhida no servidor, como no upstream;
+  - as mensagens que o próprio Orca escreve no chat de um bot (a primeira de um bot novo, a resposta a um cartão de configuração, a entrega de um espaço de trabalho) seguem na conta da pessoa do chat, como a continuação. Num chat em que ninguém pediu nada ainda (o de um bot novo, ou qualquer um depois de o servidor reiniciar) elas não têm pessoa e rodam na conta escolhida no servidor. Por isso o primeiro turno de um bot novo, e o de um espaço de trabalho entregue a um bot num chat novo, usam a conta do servidor mesmo quando quem pediu não tem conta Claude, como uma automação;
   - cada troca de pessoa no mesmo chat reinicia o processo do Claude (partida fria, mais lenta);
   - o histórico das conversas é compartilhado entre as contas (as pastas das contas apontam para o mesmo histórico), então a conta de uma pessoa lê o que a outra conversou no mesmo chat;
   - o turno da conta escolhida só muda na próxima mensagem: uma mensagem que entra num turno em andamento roda na conta de quem abriu o turno (por isso a fila);

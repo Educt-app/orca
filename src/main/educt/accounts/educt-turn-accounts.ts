@@ -6,6 +6,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalBotMessageFields } from '../../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ClaudeAccountRecipe } from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   agentSessionAccountHome,
@@ -30,8 +31,16 @@ export const EDUCT_NO_CLAUDE_ACCOUNT =
 /** Where a turn with no account "starts", for the retire check only: any running child is outgrown. */
 const NO_ACCOUNT_HOME = 'educt:no-claude-account'
 
+/** Orca's own turns to a bot: a new bot's first turn, a setup card's answer, a workspace handed over. */
+const ORCA_TURNS: ReadonlySet<NonNullable<AgentJournalBotMessageFields['origin']>> = new Set([
+  'bot-created',
+  'card-answer',
+  'took-over'
+])
+
 /** A message's asker: a person; `upstream` for none (an automation's, an agent's mail, the server
- *  window's); `unknown` when a person's message can't be traced to one (it doesn't run). */
+ *  window's, Orca's own turn in a chat no one has asked in); `unknown` when a person's message can't
+ *  be traced to one (it doesn't run). */
 type Asker = { person: string } | 'upstream' | 'unknown'
 export type EductTurnAccount = { accountId: string } | 'missing'
 
@@ -43,8 +52,8 @@ const nextAsker = new Map<string, Asker>()
 const KEPT_CHATS = 1_000
 
 /** A message row's asker; `keep` for a message the host wrote itself (a continue after a usage
- *  limit or a restart), which goes on for the chat's asker. */
-function askerOfRow(row: AgentJournalRenderItem | null): Asker | 'keep' {
+ *  limit or a restart), which goes on for the chat's asker; `orca` for Orca's own turn to a bot. */
+function askerOfRow(row: AgentJournalRenderItem | null): Asker | 'keep' | 'orca' {
   const body = row?.body.kind === 'message' ? row.body : undefined
   if (!body) {
     return 'unknown'
@@ -59,7 +68,7 @@ function askerOfRow(row: AgentJournalRenderItem | null): Asker | 'keep' {
   if (typedBy || body.from || body.automationRun || body.asker || body.itemOwner) {
     return 'upstream'
   }
-  return 'keep'
+  return body.origin && ORCA_TURNS.has(body.origin) ? 'orca' : 'keep'
 }
 
 async function askerOf(sessionId: string, submission: AgentJournalSubmission): Promise<Asker> {
@@ -82,7 +91,12 @@ async function askerOf(sessionId: string, submission: AgentJournalSubmission): P
   const key = agentJournalSubmissionKey(submission.clientMessageId)
   const asker = askerOfRow(await reads.itemDetail(key))
   // A continue goes on for the chat's asker; after a restart no one knows it, so it doesn't run.
-  return asker === 'keep' ? (nextAsker.get(sessionId) ?? 'unknown') : asker
+  // Orca's own turn goes on for it too; in a chat no one has asked in yet (a new bot's first turn,
+  // or after a restart) it has no person.
+  if (asker === 'keep' || asker === 'orca') {
+    return nextAsker.get(sessionId) ?? (asker === 'orca' ? 'upstream' : 'unknown')
+  }
+  return asker
 }
 
 function personOf(asker: Asker | undefined): string | undefined {
