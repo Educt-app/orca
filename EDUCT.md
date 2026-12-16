@@ -402,11 +402,11 @@ O build acima gera o servidor para a máquina em que roda. O pacote do servidor 
 
 ## Sincronizar com o upstream
 
-Uma vez por semana, com a última release estável do upstream.
+Com a última release estável do upstream. O bot Educt Sync confere todo dia se há release nova e faz a sincronização até o PR (seção Bot de sincronização); o roteiro abaixo é o que ele segue, e o que uma pessoa segue quando faz à mão.
 
 1. Ver a release: `gh release view --repo stablyai/orca --json tagName`.
 2. Trazer a tag: `git fetch upstream tag <tag> --no-tags`.
-3. Branch: `git switch -c sync/<tag> educt` e `git merge <tag>`.
+3. Branch: `git switch -c sync/<tag> educt` e `git merge <tag>`. Depois da junção, instale as dependências da versão nova (`npx --yes pnpm@12.18.0 install --frozen-lockfile`): sem isso o typecheck e os testes rodam contra as da versão antiga.
 4. Conflito esperado: o campo `version` do `package.json`. Num arquivo que o fork toca, parta da versão da tag e reaplique só as chamadas do fork (`git diff <tag-antiga> educt -- <arquivo>` mostra quais são); quando o upstream mudou o trecho de arquivo, a chamada do fork vai junto e a tabela de pontos de integração é atualizada. Antes do commit da junção, rode o `oxlint` nos arquivos do upstream que o fork toca: o upstream limita o arquivo a 300 linhas de código (400 em `.tsx`), vários ficam exatamente no limite, e o commit é recusado quando uma chamada do fork passa dele. A chamada então entra numa linha que já existe, ou sai para um arquivo vizinho com folga; a lista de exceções do upstream (`config/max-lines-baseline.txt`) não recebe entradas novas. Cada release sai de uma branch própria do upstream, então a tag anterior não é ancestral da nova e aparecem conflitos também em arquivos que o fork não tocou. Nesses arquivos, e no `version`, fique com a versão da tag (`git checkout --theirs`). No catálogo de parâmetros, fique com a versão da tag e gere de novo (`pnpm generate:rpc-params-catalog`).
 5. Conferir o atualizador do servidor. Ele baixa do `stablyai/orca`, e instalar essa versão sobrescreve o fork. Desde a v1.4.311 o upstream carrega esse atualizador na partida de um servidor Linux x64 supervisionado e instalado pelo pacote do upstream (`configureOrcadRemoteUpdaterForLaunch`, chamado em `orcad-command-startup.ts`); a partir daí, um app pareado consegue mandar o servidor se atualizar. No fork, a partida passa os dados do lançamento por `eductServerUpdaterLaunch` (em `src/main/educt/server/`), que os descreve como um lançamento que o upstream não atualiza: o atualizador não carrega e o servidor responde que a atualização é manual. O código e os testes do atualizador do upstream ficam como estão. O atualizador do app desktop fica desligado no Orca Dev. O teste `src/main/educt/seams/educt-server-updates-seam.test.ts` tem duas travas: falha quando a sincronização liga um atualizador num arquivo novo, e falha quando um lançamento que o upstream atualizaria, passado pela função do fork, carrega o atualizador. Se a primeira falhar, leia o arquivo novo antes de pôr o nome dele na lista do teste: o bloqueio do fork cobre só a partida do servidor.
 6. Rodar o typecheck (`typecheck:node`, `typecheck:web` e `typecheck:cli`) e os testes de `src/main/educt/`. O typecheck acusa o aviso novo do upstream que ainda não tem decisão em `educt-client-events.ts` e a função do upstream que mudou de assinatura. Dos testes, dois existem para a sincronização: `educt-integration-points.test.ts` falha quando um arquivo da tabela de integração perde a chamada do fork, e `educt-method-names.test.ts` falha quando uma tabela do fork cita um método que o upstream renomeou ou tirou (a regra pararia de valer sem erro). Os testes de `src/main/educt/seams/` chamam o arquivo do upstream com o fork ligado e conferem o efeito do fork (fila, autor, primeira mensagem, push, avisos, status, abas, terminal e salas); um deles falhando depois da sincronização quer dizer que o upstream mudou o caminho em volta da chamada. Conferir também os métodos novos do upstream. A lista confiável sai do catálogo gerado: compare as chaves de `src/shared/rpc-contract/rpc-params-catalog.generated.ts` entre a tag antiga e a nova (`git show <tag>:<arquivo>`). Um método com permissão de admin (`accounts-admin`, `settings-write`, `pairing-admin`, `host-admin`, `skills-admin`, `desktop-control`) já fica só com o admin. Para os de permissão `workspace`, e para o leitor: se algum só lê e a tela precisa dele, pôr em `educt-reader-methods.ts`; se algum mexe em conta ou configuração com a permissão `workspace`, pôr em `ADMIN_METHODS` de `educt-roles.ts`. Se algum para, responde, volta ou fecha o turno de um chat, ou mexe na fila, pôr em `TURN_RULES` de `educt-turn-gate.ts`; se para vários chats de uma vez, em `STOPS_MANY`; se age sobre um worker, em `WORKER_CONTROL` de `educt-roles.ts`. Se é uma lista que traz bots, salas ou chats de bot, ponha o filtro em `FILTERS` de `educt-bot-lists.ts`; se nomeia um bot por um campo novo, ensine `eductBotsNamed` de `educt-bot-access.ts`. O teste do mapa de métodos falha quando o upstream registra com os bots (`BOT_RPC_METHODS`: `bots.*`, `mcpServers.*`, `webhooks.*`, `botShare.*`, `sharedBots.*` e outros) um método que o mapa não tem. Classifique cada um em `educt-audit-bot-methods.ts` lendo o handler dele: `reads` (só lê; fica fora do log), `changes` (muda algo) ou `secret` (mostra um segredo; entra no log).
@@ -418,6 +418,46 @@ Uma vez por semana, com a última release estável do upstream.
 12. Rodar o `educt-server-template.yml` na `educt` e conferir o artefato. Ele chama o `node-server-tests.yml` do upstream e usa os scripts de montagem do upstream, que a sincronização pode ter mudado.
 
 O clone é parcial (`--filter=blob:none`): `git log -S` e `git log -p` no histórico do upstream baixam um arquivo por vez e levam muitos minutos. Prefira `git diff <tag-antiga> <tag-nova> -- <caminho>`.
+
+## Bot de sincronização (Educt Sync)
+
+Pedido do Faisst em 15/12/2026: um bot que sincronize o fork com o Orca oficial todo dia.
+
+- **O que ele faz:** com release estável nova do upstream, segue o roteiro da seção Sincronizar com o upstream num clone só dele (`~/orca-sync`), abre o PR de `sync/<tag>` para a `educt` e relata no chat dele. Não mergeia, não publica release do Orca Dev e não escreve no `stablyai/orca`.
+- **Onde roda:** no Orca Dev de uma pessoa, como bot local. Só roda com o computador ligado e o app aberto, e usa a conta Claude e o `gh` dessa pessoa.
+- **O roteiro dele:** `config/scripts/educt/educt-sync-bot-soul.md`. É o `SOUL.md` do bot: depois de mudar o arquivo no repositório, copie-o para a pasta do bot (`~/Library/Application Support/Orca Dev/bots/educt-sync/SOUL.md`).
+- **A checagem antes de rodar:** `config/scripts/educt/educt-upstream-sync-check.mjs` lê só o GitHub e sai com 0 quando a última release do upstream é estável e mais nova que a versão da `educt`, não há nenhum PR de sincronização aberto e aquela release nunca teve um. Com qualquer outra saída a automação pula a execução, sem acordar o bot.
+- **Como criar em outro computador:**
+  1. Fazer o clone do bot, separado do clone em que as pessoas trabalham (o bot exige a branch `educt` com a árvore limpa, e um clone de trabalho quase nunca está assim):
+
+     ```bash
+     git clone --filter=blob:none --branch educt https://github.com/Educt-app/orca.git ~/orca-sync
+     cd ~/orca-sync
+     git remote add upstream https://github.com/stablyai/orca.git
+     git remote set-url --push upstream DISABLED-nunca-dar-push-no-upstream
+     gh repo set-default Educt-app/orca
+     npx --yes pnpm@12.18.0 install --frozen-lockfile
+     ```
+
+     O `gh repo set-default` é obrigatório em todo clone do fork: sem ele o `gh` escolhe o `stablyai/orca`, e um `gh pr create` sem `--repo` abriria o PR no upstream.
+
+  2. Criar o bot. O Orca só cria bot pela tela (seção Bots › "+") ou por um cartão que outro bot propõe (`orca bot create --offer --name "Educt Sync" --agent claude --purpose "..."`, rodado no chat de um bot); o dono clica em "Create bot". Depois, copiar o roteiro para o `SOUL.md` do bot e pôr o modo de permissão dele em "auto": o bot roda sozinho o que é rotina, e o comando que a revisão automática recusa espera a pessoa.
+  3. Criar a automação:
+
+     ```bash
+     orca automations create --name "Sync diário com o Orca oficial" --bot "Educt Sync" \
+       --trigger daily --time 08:00 --timezone America/Sao_Paulo --runs-in new \
+       --precheck "/bin/zsh -lc 'node ~/orca-sync/config/scripts/educt/educt-upstream-sync-check.mjs'" \
+       --precheck-timeout 120 \
+       --prompt "Há uma release nova do Orca oficial. Sincronize o fork com ela, seguindo o seu SOUL.md do começo ao fim."
+     ```
+
+- **Limites:**
+  - "Run now" e `orca automations run` pulam a checagem: o bot então confere ele mesmo se há o que fazer, pelo roteiro.
+  - O bot lê código e textos do upstream, que são conteúdo de terceiros. O roteiro manda tratar isso como conteúdo, e o modo "auto" segura o comando fora da rotina; ainda assim, quem mergeia lê o PR.
+  - Um PR de sincronização aberto segura o bot: ele não abre outro enquanto esse não for mergeado ou fechado. Fechado sem merge, o bot pula aquela release e espera a seguinte do upstream.
+  - Uma checagem que falha (o `gh` sem login, o GitHub fora do ar) tem o mesmo efeito de "nada a fazer": a execução é pulada e ninguém é avisado. `orca automations runs --id <id>` mostra o texto de cada checagem.
+  - O bot para e pede decisão quando a correção de uma trava muda uma regra de papel, de turno ou de privacidade. Ele não decide isso sozinho.
 
 ## GitHub Actions
 
