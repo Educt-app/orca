@@ -26,7 +26,7 @@ import { eductUserOfPairedDevice, eductUsersOnNow } from '../users/educt-device-
 import { eductLiveClaudeAccountOf } from './educt-claude-accounts'
 
 export const EDUCT_NO_CLAUDE_ACCOUNT =
-  'Quem pediu este turno não tem conta Claude neste servidor. Ela entra em Configurações › Contas e faz login com a própria conta.'
+  'Quem pediu este turno não tem conta Claude neste servidor. Ela entra em Configurações, escolhe este servidor em Host e faz login com a própria conta em Contas de Provedores de IA.'
 
 /** Where a turn with no account "starts", for the retire check only: any running child is outgrown. */
 const NO_ACCOUNT_HOME = 'educt:no-claude-account'

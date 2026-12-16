@@ -25,7 +25,7 @@ for bin in "$root"/out/runtimes/*/bin; do
   fi
 done
 if [ -z "$best" ]; then
-  echo "Sem o Node fixado em $root/out/runtimes: rode npx --yes pnpm@12.18.0 install --frozen-lockfile e depois npx --yes pnpm@12.18.0 build:orcad." >&2
+  echo "Sem o Node fixado em $root/out/runtimes: veja como pôr ele lá na seção Bot de sincronização do EDUCT.md." >&2
   exit 3
 fi
 if newer 24.7.0 "$best_version"; then
