@@ -162,8 +162,9 @@ export function eductAccountAnswer(
   return eductAccountsFor(user, answer)
 }
 
-/** A chat's account usage (`agentSession.accountUsage`, Codex chats on the server's account): not a
- *  member's or a reader's to see. */
+/** A chat's account usage (`agentSession.accountUsage`, the chat's `/usage`): upstream reads the
+ *  account picked on the server (Codex; since v1.4.312 Claude and Antigravity too), never the turn's
+ *  person's, so it is not a member's or a reader's to see. */
 export function eductAccountUsageFor(user: EductUser | null | undefined, answer: unknown): unknown {
   return !user || user.role === 'admin' ? answer : { status: 'unsupported' }
 }
