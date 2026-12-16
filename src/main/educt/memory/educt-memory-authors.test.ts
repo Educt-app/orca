@@ -89,7 +89,15 @@ function botMemory() {
   const history = createBotMemoryHistory(io)
   const record = createBotMemoryRecord(fs, history)
   const context = createBotTurnContext(fs, undefined, undefined, undefined, record)
-  context.launched('chat', 'b1', FOLDER, { soul: 'Be brief.', memory: OLD }, true, HELD_BOT_RULES)
+  context.launched(
+    'chat',
+    'b1',
+    FOLDER,
+    { soul: 'Be brief.', memory: OLD },
+    true,
+    HELD_BOT_RULES,
+    false
+  )
   const journal: AgentJournalRenderItem[] = []
   return {
     read: () => files.get(MEMORY) ?? '',

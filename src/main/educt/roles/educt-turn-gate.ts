@@ -1,9 +1,11 @@
 // Educt fork: what only who asked for a turn, or an admin, may do to it, checked after the role rules
 // (educt-roles.ts) with the chat's journal read. Answering or dismissing an agent's approval or
 // question goes to the person of the turn that asked it. Stopping, rewinding, closing or deleting a
-// chat and switching its options go to the person of the turn running now; a chat with no turn
-// running is anyone's. Switching its agent travels on a send (`targetSelection`), so it waits in the
-// queue like any message and never cuts into another person's turn. A bot's `approval` rule can give answering and stopping to any member
+// chat and switching its options or its agent go to the person of the turn running now; a chat with
+// no turn running is anyone's. An agent switched on a send (`targetSelection`) waits in the queue
+// like any message and never cuts into another person's turn. An app an agent opened in the chat
+// (an MCP app) calls its tools, reads and speaks to the model through the chat's live process,
+// which runs as the person of the chat's newest turn: only that person uses it. A bot's `approval` rule can give answering and stopping to any member
 // or to an admin alone instead (educt-bot-access.ts). A queued message is its writer's to change, move or send, and
 // joins a running turn only of its writer's, whoever sends it: the turn runs on its person's Claude account.
 // What stops many chats at once (a workspace, a bot, a room) waits until no other person's turn runs
@@ -12,6 +14,7 @@
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { eductBotOfSession, eductBotPolicy } from './educt-bot-access'
 import { eductUsersOnNow } from '../users/educt-device-registry'
+import { eductTurnPerson } from '../accounts/educt-turn-accounts'
 import { eductRoleUserOf } from './educt-roles'
 import { eductRoomStopRefusal } from './educt-room-stop'
 import {
@@ -29,6 +32,9 @@ type TurnRule = {
   item?: (params: Record<string, unknown>) => unknown
   /** The turn running now must be the caller's (or none run). */
   running?: true
+  /** The chat's live process must be the caller's: it runs as the person of the chat's newest turn,
+   *  whoever asked for an earlier one. The bot's `approval` rule doesn't open it. */
+  live?: true
   /** The queued messages that must be the caller's. */
   queued?: (params: Record<string, unknown>) => unknown[]
   /** A decision for the turn (answer the agent, stop it): the bot's `approval` rule says whose. */
@@ -74,6 +80,26 @@ const TURN_RULES: Readonly<Record<string, TurnRule>> = {
     sessionAt: 'envelope',
     running: true,
     action: 'mudar as opções do chat'
+  },
+  'agentSession.setTargetSelection': {
+    sessionAt: 'envelope',
+    running: true,
+    action: 'trocar o agente do chat'
+  },
+  'agentSession.mcpAppCallTool': {
+    sessionAt: 'params',
+    live: true,
+    action: 'usar o app que o agente abriu'
+  },
+  'agentSession.mcpAppSetModelContext': {
+    sessionAt: 'params',
+    live: true,
+    action: 'usar o app que o agente abriu'
+  },
+  'agentSession.mcpAppReadResource': {
+    sessionAt: 'params',
+    live: true,
+    action: 'ler pelo app que o agente abriu'
   },
   'agentSession.close': { sessionAt: 'params', running: true, action: 'fechar o chat' },
   'agentSession.delete': { sessionAt: 'params', running: true, action: 'apagar o chat' },
@@ -185,6 +211,11 @@ async function turnRefusal(
   const sessionId = sessionOf(rule, params)
   if (!sessionId) {
     return null
+  }
+  if (rule.live) {
+    return eductTurnPerson(sessionId) === userId
+      ? null
+      : `Só quem pediu o último turno do chat, ou um admin, pode ${rule.action}.`
   }
   const policy = eductBotPolicy(eductBotOfSession(sessionId))
   if (rule.queued) {

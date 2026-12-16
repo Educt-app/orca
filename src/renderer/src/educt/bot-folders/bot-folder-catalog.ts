@@ -189,6 +189,14 @@ export function toggleEductFolderCollapsed(folderKey: string): void {
   publish()
 }
 
+/** Tests and fixtures: `hostId`'s folders, as if it had answered `answer`. */
+export function setEductHostFoldersForTest(hostId: ExecutionHostId, answer: unknown): void {
+  // A read that started before this must not overwrite it.
+  changes.set(hostId, (changes.get(hostId) ?? 0) + 1)
+  hosts.set(hostId, readAnswer(answer))
+  publish()
+}
+
 /** Tests: forget every host's folders and the folds. */
 export function resetEductHostFolders(): void {
   hosts.clear()

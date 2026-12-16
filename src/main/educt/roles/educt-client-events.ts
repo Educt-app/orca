@@ -121,6 +121,8 @@ const DECISIONS: { [T in RuntimeClientEvent['type']]: Decision<T> } = {
   agentListChanged: 'pass',
   worktreeRowsChanged: 'pass',
   agentOrchestrationChanged: 'pass',
+  // A setting of the server, with no bot or chat in it.
+  botQueueFollowUpsChanged: 'pass',
   nativeChatQueueFollowUpsChanged: 'pass',
   nativeChatCiResultLinesChanged: 'pass',
   activityMarksChanged: 'pass',

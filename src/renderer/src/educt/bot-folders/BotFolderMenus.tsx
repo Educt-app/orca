@@ -26,7 +26,7 @@ import {
   useEductHostFolders,
   type EductFolderEntry
 } from './bot-folder-catalog'
-import { openEductFolderDialog } from './BotFolderDialogs'
+import { openEductFolderDialog, useEductFolderDialogShown } from './BotFolderDialogs'
 
 const byName = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
 
@@ -42,6 +42,9 @@ export function EductMoveToFolderMenu({
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  // A new folder needs the dialog, which lives with the section's list: this menu also opens from
+  // the folded section's strip and from search results, where there is none.
+  const dialogShown = useEductFolderDialogShown()
   const host = useEductHostFolders([hostId]).hosts.get(hostId)
   if (!host) {
     return null
@@ -75,6 +78,7 @@ export function EductMoveToFolderMenu({
           ))}
         {host.folders.length > 0 ? <ContextMenuSeparator /> : null}
         <ContextMenuItem
+          disabled={!dialogShown}
           onSelect={() => openEductFolderDialog({ mode: 'create', hostId, entries: [entry] })}
         >
           <FolderPlus className="size-3.5" />
@@ -109,10 +113,15 @@ export function EductNewFolderMenuItem({
     const host = hosts.get(hostId)
     return host ? [{ hostId, machine: host.machine }] : []
   })
+  const dialogShown = useEductFolderDialogShown()
   const label = t('educt.botFolders.newFolder', 'New folder')
   const create = (hostId: ExecutionHostId): void =>
     openEductFolderDialog({ mode: 'create', hostId, entries: [] })
   const only = able.length === 1 ? able[0] : undefined
+  // The dialog lives with the section's list: with no list on screen, there is no folder to offer.
+  if (!dialogShown) {
+    return null
+  }
   if (only) {
     return (
       <DropdownMenuItem onSelect={() => create(only.hostId)}>

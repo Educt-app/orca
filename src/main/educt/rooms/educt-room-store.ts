@@ -1,5 +1,6 @@
 // Educt fork: the rooms' posts as the running server stores them, for the audit and the role rules.
 import type { BotGroup, BotGroupMember, BotGroupMessage } from '../../../shared/bots/bot-group'
+import { eductUsersOnNow } from '../users/educt-device-registry'
 
 export type EductRoomPosts = {
   /** The room's group; throws for one that isn't there. */
@@ -34,4 +35,15 @@ export function eductRoomPosts(): EductRoomPosts | null {
 export function eductRoomRequester(line: BotGroupMessage): string | undefined {
   const post = (line.rootRequestId ? roomPosts?.message(line.rootRequestId) : null) ?? line
   return post.author.kind === 'owner' ? post.author.person?.id : undefined
+}
+
+/** Whether a person's room post may join the running turn that `opening` asked for, as upstream
+ *  lets a follow-up do. With users on, only a post of that turn's own asker: the turn runs on the
+ *  asker's Claude account, and anyone else's message waits for it to end. */
+export function eductRoomPostJoins(opening: BotGroupMessage, post: BotGroupMessage): boolean {
+  if (!eductUsersOnNow()) {
+    return true
+  }
+  const asker = eductRoomRequester(opening)
+  return asker !== undefined && asker === eductRoomRequester(post)
 }

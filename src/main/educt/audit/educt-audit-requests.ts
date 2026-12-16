@@ -13,6 +13,7 @@ import type { EductAuditDetail } from './educt-audit-store'
 import { eductAudit, eductAuditBot, eductAuditOn } from './educt-audit'
 import { EDUCT_BOT_METHOD_PREFIXES, EDUCT_BOT_METHODS } from './educt-audit-bot-methods'
 import { eductAuditTyped } from './educt-audit-typing'
+import { EDUCT_AUDIT_KEPT_FIELDS } from './educt-audit-kept-fields'
 
 /** Pushes (a fork sync too), pull requests and merges, opened terminals, and what a person tells an
  *  agent: a message, a queued one sent, an approval or an answer. From a person's own client. */
@@ -24,6 +25,7 @@ const OTHER_ACTIONS: ReadonlySet<string> = new Set([
   'agent.send',
   'agentSession.continueInterrupted',
   'agentSession.conversationCommand',
+  'agentSession.mcpAppCallTool',
   'agentSession.queuedMessageSend',
   'agentSession.queuedMessagesResume',
   'agentSession.queuedMessagesSendAll',
@@ -49,39 +51,6 @@ const OTHER_ACTIONS: ReadonlySet<string> = new Set([
   'terminal.ensureAgentSession',
   'terminal.split'
 ])
-
-/** Ids, names and switches: never a key, a token, an environment or an update's whole object. */
-const KEPT_FIELDS = [
-  'id',
-  'name',
-  'botId',
-  'hookId',
-  'messageId',
-  'itemId',
-  'groupId',
-  'threadId',
-  'chatId',
-  'newChatId',
-  'sessionId',
-  'terminal',
-  'worktree',
-  'repo',
-  'owner',
-  'number',
-  'base',
-  'head',
-  'title',
-  'draft',
-  'publish',
-  'forceWithLease',
-  'prNumber',
-  'iid',
-  'state',
-  'enabled',
-  'deleteFolder',
-  'restoreFiles',
-  'takeOver'
-] as const
 
 /** What a person typed or ran, kept only where it is the action itself: a terminal command, a room
  *  post, a merge method. A message to a chat (`agentSession.send`) keeps none of its words. */
@@ -255,7 +224,7 @@ export function eductAuditedRequest(method: string, params: unknown): EductAudit
     return null
   }
   const detail: EductAuditDetail = {}
-  for (const name of [...KEPT_FIELDS, ...(TYPED_FIELDS[method] ?? [])]) {
+  for (const name of [...EDUCT_AUDIT_KEPT_FIELDS, ...(TYPED_FIELDS[method] ?? [])]) {
     const value = kept(fields[name])
     if (value !== null) {
       detail[name] = value

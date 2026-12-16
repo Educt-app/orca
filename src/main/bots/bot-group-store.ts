@@ -50,6 +50,7 @@ import {
   storedBotGroupReplyOrder
 } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
+import { setEductRoomPosts } from '../educt/rooms/educt-room-store'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -158,6 +159,9 @@ export class BotGroupStore {
       ? source
       : createRawDatabaseBackend(rawDatabase(source))
     this.remoteAsksIndexed = this.backend.ensureBotGroupTables()
+    // Educt fork: the audit and the role rules read the rooms' posts; any store of the server's
+    // database reads the same ones.
+    setEductRoomPosts(this)
   }
 
   /** Groups saved with a home; one still to migrate is listed once it has one. */

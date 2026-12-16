@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEductOtherTypist } from '@/educt/people/educt-me'
 import {
   otherPersonTypistWords,
@@ -10,7 +10,10 @@ import {
 
 /** The typist when it is someone other than this window's Orca account, else undefined. */
 export function useOtherPersonTypist(typist: PersonTypist | undefined): PersonTypist | undefined {
-  const viewer = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const viewer = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
   // Educt fork: a message typed as this app's own person on the server is the viewer's too.
   return useEductOtherTypist(typistOtherThanViewer(typist, viewer))
 }

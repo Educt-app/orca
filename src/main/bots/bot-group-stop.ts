@@ -6,6 +6,10 @@ import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { getActiveRpcCaller } from '../runtime/rpc/callers/active-call'
 import { eductRecheckRoomStop } from '../educt/roles/educt-room-stop'
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { recordTurnError } from './bot-group-delivery'
+import { stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 /** The cutoff and the cancels are one room operation, so a send at the new revision cannot start
  *  a turn that a late cancel then stops. */
@@ -52,8 +56,9 @@ export function stopBotGroup(
     })
     groups.changed(group.id)
     const host = await requireStructuredHost(groups.runtime)
-    return Promise.all(
-      previous.members.filter(stopping).map(({ sessionId }) =>
+    const stopped = previous.members.filter(stopping)
+    const cancelled = await Promise.all(
+      stopped.map(({ sessionId }) =>
         host.cancel(
           { callerKey: `bot-group-stop:${groupId}` },
           {
@@ -72,5 +77,43 @@ export function stopBotGroup(
         )
       )
     )
+    await returnStoppedQueuedCards(
+      groups,
+      host,
+      stopped.map(({ sessionId }) => sessionId),
+      group.id
+    )
+    return cancelled
   })
+}
+
+/** A queued card of a stopped turn returns as stopped, and its room turn reads not started: both at the Stop. */
+async function returnStoppedQueuedCards(
+  groups: BotGroupRuntime,
+  host: StructuredAgentSessionHost,
+  sessionIds: readonly string[],
+  groupId: string
+): Promise<void> {
+  let returned = false
+  for (const sessionId of sessionIds) {
+    const { journal } = await host.conversation(sessionId)
+    const stopped = (await journal.queuedMessages.list()).flatMap((card) => {
+      const message =
+        card.state === 'waiting'
+          ? stoppedGroupQueuedMessage(groups, sessionId, card.messageId)
+          : undefined
+      return message ? [{ message, operationId: card.messageId }] : []
+    })
+    if (stopped.length === 0) {
+      continue
+    }
+    await journal.queuedMessages.returnStopped(stopped.map(({ operationId }) => operationId))
+    for (const { message, operationId } of stopped) {
+      recordTurnError(groups, message.id, operationId, new BotFailureError('groupTurnInactive'))
+    }
+    returned = true
+  }
+  if (returned) {
+    groups.changed(groupId)
+  }
 }

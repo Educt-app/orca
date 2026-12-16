@@ -8,7 +8,7 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
   agentActivity: 'marks',
   agentCliUpdate: 'subscribe',
   agentSession:
-    'accountUsage agents commands continuationContext conversationOutline currentRequests earlierOperations find handoffStatus history item modelCatalog options readVisual readVisualImage sendRecorded subscribe subscribeAvailability subscribeStatus subscribeTurnCompletions unsubscribe',
+    'accountUsage agents commands continuationContext conversationOutline currentRequests earlierOperations find handoffStatus history item mcpAppDocument modelCatalog options readVisual readVisualImage sendRecorded subscribe subscribeAvailability subscribeStatus subscribeTurnCompletions unsubscribe',
   agentSessionAttachment: 'read readTextChunk',
   aiVault: 'listSessions resolveSessionTitles searchSessions searchStatus',
   artifacts: 'getPublishedLink list',
@@ -21,14 +21,14 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
   connector: 'slackMirror.status',
   emulator: 'availability list listDevices listSimulators',
   files:
-    'list listAll listMarkdownDocuments pathsExist read readChatImage readChunk readDir readDocPreview readDocPreviewChunk readPreview readTerminalArtifact readTerminalArtifactChunk readTerminalArtifactPreview resolveTerminalPath search searchPaths stat statTerminalArtifact unwatch watch',
+    'hostPathsExist list listAll listMarkdownDocuments pathsExist read readChatImage readChunk readDir readDocPreview readDocPreviewChunk readPreview readTerminalArtifact readTerminalArtifactChunk readTerminalArtifactPreview resolveTerminalPath search searchPaths stat statTerminalArtifact unwatch watch',
   folderWorkspace: 'getPathStatus list show',
   git: 'blame diff history refs status taskFolderMemberDiff taskFolderStatus',
   github:
     'countWorkItems listAssignableUsers listBindableAccounts listIssues listLabels listWorkItems project.listAccessible project.listAssignableUsersBySlug project.listIssueTypesBySlug project.listLabelsBySlug project.listViews project.resolveRef project.viewTable',
   gitlab: 'listAssignableUsers listIssues listLabels listMRs listWorkItems',
   host: 'wsl.listDistros',
-  hostedReview: 'getCreationEligibility',
+  hostedReview: 'detectProvider getCreationEligibility',
   jira: 'getIssue getIssueStream getProjectStatusOrder listAssignableUsers listCreateFields listFavouriteFilters listIssueTypes listIssues listPriorities listProjects listTransitions lookupIssueSummary readStatus searchIssues searchUsers status',
   layout: 'getRemoteSnapshots subscribe unsubscribe',
   linear:
@@ -46,7 +46,7 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
     'callerShow dispatchShow gateList partyLocation requestShow runCurrent runList runShow sessionWorkers taskList workerApprovalsSubscribe workerApprovalsUnsubscribe workerList workerShow workerTranscript',
   pairedServerAsks: 'list',
   plugins: 'list readPanelEntry',
-  project: 'list',
+  project: 'list readInlineIcons',
   projectGroup: 'list',
   projectHostSetup: 'list',
   reference: 'find list',

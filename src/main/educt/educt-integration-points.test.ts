@@ -13,6 +13,8 @@ const MARKERS: Readonly<Record<string, RegExp>> = {
   'src/main/bots/bot-group-delivery.ts': /person: options\.person/,
   'src/main/bots/bot-memory-record.ts': /kind: 'undo', of: id, \.\.\.asked/,
   'src/main/runtime/rpc/callers/teammate-method-classes.json': /"bots\.folders\./,
+  'src/renderer/src/components/native-chat/NativeChatMessageList.tsx':
+    /useNativeChatShownRows\(turnRows, subagentId === null \? session\.sessionId : null\)/,
   'src/main/runtime/rpc/methods/session-tabs/session-tabs-inventory.ts': /deviceId: pairedDeviceId/,
   'src/shared/bots/bot-group-schema.ts': /kind: z\.literal\('owner'\),\s+person:/,
   'src/shared/bots/bot-memory-history.ts': /person: BotMemoryPersonSchema/

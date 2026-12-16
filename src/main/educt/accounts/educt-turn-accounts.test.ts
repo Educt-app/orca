@@ -15,6 +15,10 @@ import { resetEductAudit } from '../audit/educt-audit.test-fixture'
 import { eductRolesServer } from '../roles/educt-roles.test-fixture'
 import { setEductRoomPosts } from '../rooms/educt-room-store'
 import { bindEductClaudeAccount, setEductClaudeAccountsFolder } from './educt-claude-accounts'
+import {
+  peekMcpAppModelContext,
+  setMcpAppModelContext
+} from '../../native-chat/mcp-apps/mcp-app-model-context'
 
 const journal = vi.hoisted(() => ({ rows: new Map<string, unknown>() }))
 vi.mock(
@@ -139,6 +143,25 @@ it("starts each turn on the Claude account of whoever's message it is", async ()
   expect(eductClaudeLaunchPin(eductTurnAccount('chat'), ROUTER, {})?.CLAUDE_CONFIG_DIR).toBe(
     '/homes/acc-bia'
   )
+})
+
+it("carries what an app told the model into its own person's next turn, and no one else's", async () => {
+  const told = (): string | undefined => peekMcpAppModelContext('chat')?.text
+  const tell = (): void =>
+    setMcpAppModelContext('chat', {
+      itemId: 'app-1',
+      server: 'crm',
+      tool: 'board',
+      text: 'picked #7'
+    })
+  await eductHandingOver('chat', sent('m1', typedBy('ana')))
+  tell()
+  // Ana's own next message still carries it.
+  await eductHandingOver('chat', sent('m2', typedBy('ana')))
+  expect(told()).toContain('picked #7')
+  // Bia's turn runs as Bia: it starts without what Ana's app said.
+  await eductHandingOver('chat', sent('m3', typedBy('bia')))
+  expect(told()).toBeUndefined()
 })
 
 it("runs a 'send all' batch on its device's person, and refuses a message whose device changed hands", async () => {

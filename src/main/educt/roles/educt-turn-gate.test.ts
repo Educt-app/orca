@@ -11,8 +11,16 @@ import { eductTurnRefusal } from './educt-turn-gate'
 import { eductRolesServer, serveChats } from './educt-roles.test-fixture'
 
 let dir: string
+/** Whose turn is the chat's newest: the person its live process runs as. */
+const live = vi.hoisted((): { person: string | null } => ({ person: null }))
+
+vi.mock('../accounts/educt-turn-accounts', async (original) => ({
+  ...(await original<object>()),
+  eductTurnPerson: () => live.person
+}))
 
 beforeEach(() => {
+  live.person = null
   dir = mkdtempSync(join(tmpdir(), 'educt-turn-gate-'))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -40,6 +48,7 @@ describe('Educt turn rules', () => {
       ['agentSession.cancel', envelope],
       ['agentSession.rewind', envelope],
       ['agentSession.setOption', envelope],
+      ['agentSession.setTargetSelection', envelope],
       ['agentSession.close', { sessionId: 's1' }],
       ['agentSession.delete', { sessionId: 's1' }]
     ] as const) {
@@ -110,6 +119,39 @@ describe('Educt turn rules', () => {
         itemId: 'ask-1'
       })
     expect([await skip('ana'), await skip('bia')]).toEqual([null, expect.stringContaining(OWN)])
+  })
+
+  it("leaves an app in the chat to the person of the chat's newest turn, whoever drew it", async () => {
+    const { as, devices } = await eductRolesServer(dir)
+    // Ana's turn drew the app; Bia asked for the turn after it, so the live process is hers.
+    serveChats({
+      s1: {
+        turns: [{ turnId: 't1', opener: { deviceId: devices.ana!, person: 'ana' } }],
+        prompts: [{ itemId: 'app-1', turnId: 't1' }]
+      }
+    })
+    const app = { sessionId: 's1', itemId: 'app-1' }
+    for (const method of [
+      'agentSession.mcpAppCallTool',
+      'agentSession.mcpAppSetModelContext',
+      'agentSession.mcpAppReadResource'
+    ]) {
+      live.person = 'bia'
+      expect([method, await eductTurnRefusal(method, as('bia'), app)]).toEqual([method, null])
+      expect([method, await eductTurnRefusal(method, as('ana'), app)]).toEqual([
+        method,
+        expect.stringContaining('Só quem pediu o último turno do chat')
+      ])
+      // No person's turn yet (or an agent's): no member's.
+      live.person = null
+      expect([method, await eductTurnRefusal(method, as('bia'), app)]).toEqual([
+        method,
+        expect.stringContaining('Só quem pediu o último turno do chat')
+      ])
+      expect(eductTurnRefusal(method, as('adm'), app)).toBeNull()
+    }
+    // The app's own document is what the chat already shows.
+    expect(eductTurnRefusal('agentSession.mcpAppDocument', as('ana'), app)).toBeNull()
   })
 
   it("leaves a queued message to its writer, and out of another person's running turn", async () => {

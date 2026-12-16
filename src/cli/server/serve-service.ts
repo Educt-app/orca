@@ -22,6 +22,7 @@ import {
   resolveServeServiceManager,
   type ServeServiceSpec
 } from '../runtime/serve/supervision/serve-service-unit'
+import { resolveSystemdServeUnitDirectory } from '../../shared/remote-runtime/serve-supervisor/systemd-serve-unit-directory'
 import { resolveServiceCommand, resolveServicePath } from '../runtime/app-launch/serve-app-launcher'
 import {
   removeServeServiceUnit,
@@ -65,7 +66,7 @@ function resolveServeServiceBind(raw: string | null | undefined): string | null 
 }
 
 /** Build the platform service unit after validating all serve network options. */
-function serviceSpec(
+async function serviceSpec(
   deps: ServeServiceDeps,
   options: {
     command: string
@@ -75,10 +76,15 @@ function serviceSpec(
     allowPublic?: boolean
     refusePublic?: boolean
   }
-): ServeServiceSpec {
+): Promise<ServeServiceSpec> {
+  const systemdUnitDir =
+    deps.platform === 'linux'
+      ? await resolveSystemdServeUnitDirectory(deps.homeDir, deps.env.XDG_RUNTIME_DIR, deps.run)
+      : ''
   return renderServeService({
     platform: deps.platform,
     homeDir: deps.homeDir,
+    systemdUnitDir,
     command: options.command,
     userDataPath: resolveLaunchUserDataPath(deps.env),
     // Educt fork: Orca Dev's server is a profile of its own (educt-desktop-data-folder.ts).
@@ -129,7 +135,7 @@ export async function installServeService(
   deps: ServeServiceDeps = defaultDeps()
 ): Promise<Record<string, unknown>> {
   requireManager(deps.platform)
-  const spec = serviceSpec(deps, {
+  const spec = await serviceSpec(deps, {
     ...options,
     // Educt fork: Orca Dev's service runs Orca Dev's own launcher (educt-desktop-data-folder.ts).
     command:
@@ -185,7 +191,7 @@ export async function readServeServiceStatus(
   deps: ServeServiceDeps = defaultDeps()
 ): Promise<ServeServiceStatus> {
   requireManager(deps.platform)
-  const spec = serviceSpec(deps, { command: 'orca' })
+  const spec = await serviceSpec(deps, { command: 'orca' })
   const base = {
     installed: existsSync(spec.unitPath),
     manager: spec.manager,
@@ -244,7 +250,7 @@ export async function uninstallServeService(
   deps: ServeServiceDeps = defaultDeps()
 ): Promise<Record<string, unknown>> {
   requireManager(deps.platform)
-  const spec = serviceSpec(deps, { command: 'orca' })
+  const spec = await serviceSpec(deps, { command: 'orca' })
   const existed = await removeServeServiceUnit(spec, deps.run, deps.uid)
   return { removed: existed, manager: spec.manager, name: spec.name, unitPath: spec.unitPath }
 }

@@ -3,7 +3,7 @@
 // no folder follow, and only they drag, in their own order. An entry the sidebar must reveal opens
 // its folder.
 import { useEductMeOn } from '../people/educt-me'
-import React, { type ReactNode } from 'react'
+import React, { useMemo, type ReactNode } from 'react'
 import { ChevronRight, Folder, FolderOpen, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
@@ -30,7 +30,8 @@ import {
   type EductBotFolder,
   type EductHostFolders
 } from './bot-folder-catalog'
-import { openEductFolderDialog } from './BotFolderDialogs'
+import { EductBotFolderDialogs, openEductFolderDialog } from './BotFolderDialogs'
+import { BotSidebarVirtualRows } from '@/components/bots/BotSidebarVirtualRows'
 
 type Owner = { id: string; hostId: ExecutionHostId }
 /** A row of the Bots section as the folders need it. */
@@ -137,6 +138,51 @@ export function useEductBotFolderRows<E extends EductFolderableEntry>(
       return index === undefined ? <div className="pl-3">{draw(row, -1)}</div> : draw(row, index)
     }
   return { rootEntries, rows, render }
+}
+
+/** The entries in no folder: the only ones the section's drag reorders. */
+export function useEductRootEntries<E extends EductFolderableEntry>(entries: readonly E[]): E[] {
+  const hostIds = [...new Set(entries.map((entry) => ownerOf(entry).hostId))]
+  const { hosts } = useEductHostFolders(hostIds)
+  return useMemo(() => eductFolderRows(entries, hosts, () => false).rootEntries, [entries, hosts])
+}
+
+/** The entries on screen, in the order the folders draw them: each folder's (unless folded), then
+ *  the ones in no folder. A range picked with Shift covers what is seen between its two ends, never
+ *  a bot of a folded folder. */
+export function useEductDrawnEntries<E extends EductFolderableEntry>(
+  entries: readonly E[]
+): readonly E[] {
+  const hostIds = [...new Set(entries.map((entry) => ownerOf(entry).hostId))]
+  const { hosts, collapsed } = useEductHostFolders(hostIds)
+  return useMemo(
+    () =>
+      eductFolderRows(entries, hosts, (key) => collapsed.has(key)).rows.filter(
+        (row): row is E => row.kind !== 'educt-folder'
+      ),
+    [entries, hosts, collapsed]
+  )
+}
+
+/** Upstream's list of the Bots section, drawn over the folders' rows, with the folders' dialogs. It
+ *  takes the list's own props, so the section only swaps the component: its file is at upstream's
+ *  line limit. */
+export function EductBotFolderRows<E extends EductFolderableEntry>({
+  entries,
+  renderEntry,
+  ...list
+}: React.ComponentProps<typeof BotSidebarVirtualRows<E>>): React.JSX.Element {
+  const folderRows = useEductBotFolderRows(entries, list.revealId)
+  return (
+    <>
+      <BotSidebarVirtualRows
+        {...list}
+        entries={folderRows.rows}
+        renderEntry={folderRows.render(renderEntry)}
+      />
+      <EductBotFolderDialogs />
+    </>
+  )
 }
 
 function EductFolderHeader({ row }: { row: EductFolderHeaderRow }): React.JSX.Element {

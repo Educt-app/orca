@@ -5,13 +5,12 @@ import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scrol
 import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
 import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNewRowsMarker'
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
-import { useNativeChatReaderActs } from './viewport/new-rows/use-native-chat-reader-acts'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
-import { useEductChatAuthorRows } from '@/educt/author-filter/educt-author-filter'
 import { useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { describeNativeChatActiveTurnLabel } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
@@ -20,6 +19,10 @@ import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-tu
 import { useNativeChatTranscriptThinking } from './conversation/turns/use-native-chat-transcript-thinking'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
 import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
+import {
+  NativeChatSwitchingAccountsLine,
+  useNativeChatHeldSettledTurns
+} from './messages/reasoning/NativeChatSwitchingAccountsLine'
 import {
   NativeChatTranscriptItems,
   NativeChatWaitingTranscriptItems
@@ -72,7 +75,7 @@ export function NativeChatMessageList({
   isWorking,
   expandSignal,
   workingStartedAt,
-  settledTurns,
+  settledTurns: journalSettledTurns,
   deliveryNotices,
   timedRows,
   awaitingInput = null,
@@ -85,6 +88,11 @@ export function NativeChatMessageList({
   workerChip
 }: NativeChatMessageListProps): React.JSX.Element {
   const receipts = useNativeChatQuestionReceipts(journalItems)
+  const settledTurns = useNativeChatHeldSettledTurns(
+    journalSettledTurns,
+    journalItems,
+    journalSubmissions
+  )
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
@@ -123,14 +131,13 @@ export function NativeChatMessageList({
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
   const { liveTurnKey } = turnRows
-  // Educt fork: the turns of the author picked in the header's filter.
-  const shown = useEductChatAuthorRows(
-    subagentId === null ? session.sessionId : null,
-    useNativeChatShownRows(turnRows)
-  )
+  // Educt fork: the chat's author filter picks the turns shown; a subagent's rows have none.
+  const shown = useNativeChatShownRows(turnRows, subagentId === null ? session.sessionId : null)
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
-  const showTurnDiffs = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
+  const showTurnDiffs = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsTurnDiffSummary(settings)
+  )
   const turns = scope.conversationTurns
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
@@ -158,6 +165,7 @@ export function NativeChatMessageList({
   const {
     slots: allSlots,
     liveLine,
+    hasLiveTurnStatus,
     forkPoint,
     botChat,
     unfoldedForFind
@@ -190,6 +198,12 @@ export function NativeChatMessageList({
     }
   })
   useNativeChatSideChatForkPointReport(forkPoint)
+  const liveLineLabel = liveLine ? describeNativeChatActiveTurnLabel(liveLine) : null
+  const visibleLiveLine =
+    liveLine !== null &&
+    !(hasLiveTurnStatus && liveLineLabel?.source === 'status' && liveLineLabel.key === 'working')
+      ? liveLine
+      : null
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
   const { slots, waitingSlots } = useMemo(
     () =>
@@ -226,7 +240,7 @@ export function NativeChatMessageList({
     contentRef,
     itemCount: slots.length,
     isWorking: working,
-    showsTailRow: tailRow !== null,
+    showsTailRow: visibleLiveLine !== null || tailRow === 'awaiting-input',
     isVisible,
     alignToViewportTop: transcriptWindow.alignToViewportTop,
     isAlignPending: transcriptWindow.isAlignPending,
@@ -244,6 +258,7 @@ export function NativeChatMessageList({
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
+    contentRef,
     historyKey: `${session.agent}:${session.sessionId ?? ''}:${session.olderHistoryGeneration}`,
     isVisible,
     hasMore: showOlderHistory,
@@ -287,14 +302,10 @@ export function NativeChatMessageList({
     navigation.beginNavigation()
     transcriptScroll.recordReaderScroll()
   }, [navigation, transcriptScroll])
-  const { onReaderAct, onTranscriptFocus } = useNativeChatReaderActs(
-    transcriptWindow.releaseEndPin,
-    newRows.readerActed
-  )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
-    onReaderAct,
+    onReaderAct: transcriptWindow.releaseEndPin,
     onLeaveEnd: readerLeavesEnd,
     onScrollGesture: transcriptScroll.forwardedGesture
   })
@@ -322,7 +333,6 @@ export function NativeChatMessageList({
     onToggleExpandedTurn: toggleExpandedTurn,
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
-    readerAtEnd,
     onRevealDiff: navigation.revealDiff
   })
 
@@ -333,7 +343,7 @@ export function NativeChatMessageList({
           {scope.header}
           <NativeChatTranscriptViewport
             scrollRef={scrollRef}
-            scrollerProps={{ onScroll, onFocus: onTranscriptFocus, ...readerInput.scrollerProps }}
+            scrollerProps={{ onScroll, ...readerInput.scrollerProps }}
             toolRunScroll={toolRunScroll}
             forwardedGesture={readerInput.forwardedGesture}
             // An older window's end isn't the latest, so the jump stays offered there.
@@ -360,7 +370,7 @@ export function NativeChatMessageList({
             {showOlderHistory && (
               <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
             )}
-            <div className={nativeChatTranscriptOuterClass(rail.visible, scope.inSheet)}>
+            <div className={nativeChatTranscriptOuterClass(scope.inSheet)}>
               <NativeChatTranscriptColumn
                 ref={measureContent}
                 botFindUnfolded={botChat ? unfoldedForFind : undefined}
@@ -379,9 +389,13 @@ export function NativeChatMessageList({
                     newRowsMarker={newRows.marker}
                   />
                   {liveLine ? (
-                    <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
+                    visibleLiveLine ? (
+                      <NativeChatTurnActivityLine line={visibleLiveLine} context={rowContext} />
+                    ) : null
                   ) : tailRow === 'awaiting-input' ? (
                     <NativeChatAwaitingInputRow subject={null} pending />
+                  ) : subagentId === null ? (
+                    <NativeChatSwitchingAccountsLine agent={session.agent} />
                   ) : null}
                   <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
                 </NativeChatBotFindUnfoldedContext>
@@ -389,7 +403,12 @@ export function NativeChatMessageList({
             </div>
           </NativeChatTranscriptViewport>
           {workerChip}
-          <NativeChatDockedTaskList key={session.sessionId} messages={messages} />
+          <NativeChatDockedTaskList
+            key={session.sessionId}
+            messages={turnRows.structureMessages ?? turnRows.messages}
+            turnKeys={turnRows.turnKeys}
+            inline={scope.inSheet}
+          />
         </div>
       </NativeChatPullRequestChangeContext.Provider>
     </NativeChatBotHomeScope>

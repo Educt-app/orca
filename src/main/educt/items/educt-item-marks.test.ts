@@ -6,12 +6,13 @@ import type { Bot } from '../../../shared/bot-types'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import type { RpcContext } from '../../runtime/rpc/core'
 import {
+  itemMarksChange,
   itemMarksOf,
+  itemsClearedOf,
   itemsSeenOf,
   itemsViewerOf,
   markItemsSeen,
-  ownerActor,
-  withItemMarks
+  ownerActor
 } from '../../runtime/rpc/methods/bots-items-owner-person'
 import { eductAfterResult } from '../educt-results'
 import { eductBotsWithOwnMarks } from './educt-item-marks'
@@ -73,11 +74,19 @@ describe('Educt read marks per person', () => {
     const { devices } = await eductRolesServer(dir)
     const host = botsHost({ itemActivityMarks: { u1: { seen: 1 } } })
     const ana = callFrom(devices.ana, host.bots)
-    await host.bots.update('b1', (bot) => withItemMarks(ana, bot, { u2: { cleared: 4 } }))
-    const marks = [ana, callFrom(devices.bia, host.bots), callFrom(undefined, host.bots)].map(
-      (call) => itemMarksOf(call, host.saved())
+    // Her marks and her clear of every item through event 9, as upstream's mark call saves them.
+    await host.bots.update(
+      'b1',
+      (bot) => itemMarksChange(ana, bot, { u2: { cleared: 4 } }, 9) ?? {}
     )
-    expect(marks).toEqual([{ u2: { cleared: 4 } }, {}, { u1: { seen: 1 } }])
+    const calls = [ana, callFrom(devices.bia, host.bots), callFrom(undefined, host.bots)]
+    expect(calls.map((call) => itemMarksOf(call, host.saved()))).toEqual([
+      { u2: { cleared: 4 } },
+      {},
+      { u1: { seen: 1 } }
+    ])
+    expect(calls.map((call) => itemsClearedOf(call, host.saved()))).toEqual([9, 0, 0])
+    expect(host.saved().itemsClearedBy).toEqual({ 'educt:ana': 9 })
   })
 
   it('makes the person the author of what they do on an item, and its viewer', async () => {
@@ -114,8 +123,10 @@ describe('Educt read marks per person', () => {
           id: 'b1',
           itemsSeen: 7,
           itemActivityMarks: { u1: { seen: 1 } },
+          itemsCleared: 5,
           itemsSeenBy: { 'educt:ana': 12, 'educt:bia': 3 },
-          itemActivityMarksBy: { 'educt:ana': { u2: { seen: 2 } } }
+          itemActivityMarksBy: { 'educt:ana': { u2: { seen: 2 } } },
+          itemsClearedBy: { 'educt:ana': 9 }
         }
       ],
       botsEnabled: true
@@ -128,7 +139,9 @@ describe('Educt read marks per person', () => {
       )
     expect([list(devices.ana), list(devices.rui), list()]).toEqual([
       {
-        bots: [{ id: 'b1', itemsSeen: 12, itemActivityMarks: { u2: { seen: 2 } } }],
+        bots: [
+          { id: 'b1', itemsSeen: 12, itemsCleared: 9, itemActivityMarks: { u2: { seen: 2 } } }
+        ],
         botsEnabled: true
       },
       { bots: [{ id: 'b1', itemActivityMarks: {} }], botsEnabled: true },
@@ -141,7 +154,9 @@ describe('Educt read marks per person', () => {
         { bot: listed.bots[0] }
       )
     )
-    const own = { bot: { id: 'b1', itemsSeen: 12, itemActivityMarks: { u2: { seen: 2 } } } }
+    const own = {
+      bot: { id: 'b1', itemsSeen: 12, itemsCleared: 9, itemActivityMarks: { u2: { seen: 2 } } }
+    }
     expect(answered).toEqual([own, own])
     expect(list(devices.bia)).toEqual({
       bots: [{ id: 'b1', itemsSeen: 3, itemActivityMarks: {} }],

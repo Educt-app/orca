@@ -27,11 +27,11 @@ export function eductWireBots(
 }
 
 /** A turn's reply is final: the audit reads the turn now, so an end a later turn supersedes counts. */
-export function eductAfterTurnReplied(
-  turnReplied: (sessionId: string, turnId: string) => void
-): (sessionId: string, turnId: string) => void {
-  return (sessionId, turnId) => {
-    turnReplied(sessionId, turnId)
+export function eductAfterTurnReplied<Rest extends unknown[]>(
+  turnReplied: (sessionId: string, turnId: string, ...rest: Rest) => void
+): (sessionId: string, turnId: string, ...rest: Rest) => void {
+  return (sessionId, turnId, ...rest) => {
+    turnReplied(sessionId, turnId, ...rest)
     eductAuditTurn(sessionId, turnId)
   }
 }
