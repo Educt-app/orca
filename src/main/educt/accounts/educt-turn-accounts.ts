@@ -100,6 +100,17 @@ export async function eductHandingOver(
   }
 }
 
+/** `eductHandingOver` that gives `passed` back, for a caller whose file is at upstream's line limit:
+ *  the call sits inside a line upstream already has. */
+export async function eductHandingOverWith<T>(
+  sessionId: string,
+  submission: AgentJournalSubmission | undefined,
+  passed: T
+): Promise<T> {
+  await eductHandingOver(sessionId, submission)
+  return passed
+}
+
 /** The Claude account the next turn of `sessionId` starts on; undefined leaves it to upstream. */
 export function eductTurnAccount(sessionId: string): EductTurnAccount | undefined {
   const asker = eductUsersOnNow() ? nextAsker.get(sessionId) : undefined

@@ -1,5 +1,6 @@
 // Educt fork: each person's own "seen" mark and Activity marks on a bot's items, kept where upstream
-// keeps a teammate's (`itemsSeenBy` and `itemActivityMarksBy` on the bot) under `educt:<user id>`,
+// keeps a teammate's (`itemsSeenBy`, `itemActivityMarksBy` and `itemsClearedBy` on the bot) under
+// `educt:<user id>`,
 // and each person as the author of what they do on an item, so the others see it as new. The bot
 // list each person gets carries their own marks in the owner's fields, as a teammate's copy does.
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
@@ -24,11 +25,20 @@ export function eductItemsPersonOf({
 
 /** A bot with `accountId`'s own marks in place of the owner's, and no one else's. */
 function withOwnMarks(entry: unknown, accountId: string): Record<string, unknown> {
-  const { itemsSeen: _owners, itemsSeenBy, itemActivityMarksBy, ...bot } = fieldsOf(entry)
+  const {
+    itemsSeen: _ownersSeen,
+    itemsCleared: _ownersCleared,
+    itemsSeenBy,
+    itemActivityMarksBy,
+    itemsClearedBy,
+    ...bot
+  } = fieldsOf(entry)
   const seen = fieldsOf(itemsSeenBy)[accountId]
+  const cleared = fieldsOf(itemsClearedBy)[accountId]
   return {
     ...bot,
     ...(typeof seen === 'number' ? { itemsSeen: seen } : {}),
+    ...(typeof cleared === 'number' ? { itemsCleared: cleared } : {}),
     // An empty map, as upstream's: this host keeps item marks.
     itemActivityMarks: fieldsOf(itemActivityMarksBy)[accountId] ?? {}
   }

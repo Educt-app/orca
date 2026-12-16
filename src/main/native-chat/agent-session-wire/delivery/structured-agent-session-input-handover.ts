@@ -2,14 +2,17 @@ import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
 } from './structured-agent-session-fresh-input-admission'
-import { eductHandingOver } from '../../../educt/accounts/educt-turn-accounts'
+import { eductHandingOverWith } from '../../../educt/accounts/educt-turn-accounts'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
-import { awaitToolsRefresh } from './structured-agent-session-delivery-loop-deps'
+import {
+  awaitToolsRefresh,
+  launchRefreshDue,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -49,8 +52,7 @@ export async function beginStructuredAgentSessionInputHandover(
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
-  const toolsRefresh = async () =>
-    (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
+  const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
@@ -180,9 +182,10 @@ export async function beginStructuredAgentSessionInputHandover(
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
-              await eductHandingOver(sessionId, next)
+              // Educt fork: the chat's next asker is known before an account is asked for; `reason`
+              // only passes through.
               const acquire =
-                reason === 'tools'
+                (await eductHandingOverWith(sessionId, next, reason)) === 'tools'
                   ? await toolsDue()
                   : reason === 'account'
                     ? await accountDue(signal)

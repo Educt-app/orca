@@ -14,10 +14,10 @@ import type {
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
 import { settleStoredRoomMail } from './bot-group-remote-answers'
-import { setEductRoomPosts } from '../educt/rooms/educt-room-store'
 import {
   createBotGroup,
   createBotGroupThread,
@@ -29,7 +29,8 @@ import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
   resumePendingGroupDeliveries,
-  sendBotGroupMessage
+  sendBotGroupMessage,
+  type SendBotGroupMessageOptions
 } from './bot-group-delivery'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
@@ -93,12 +94,32 @@ export function withGroupRoomChats(
     botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id)
 }
 
+/** Cached snapshot of local bot groups for ownership checks without opening SQLite or querying when Bots is off. */
+export function listLocalBotGroupsForOwnership(
+  runtime: OrcaRuntimeService
+): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
+  if (!runtime.bots.enabled()) {
+    return []
+  }
+  const existing = runtimes.get(runtime)
+  if (existing) {
+    return existing.ownershipGroupRefs()
+  }
+  if (!runtime.getExistingOrchestrationDb?.()) {
+    return []
+  }
+  try {
+    return runtimeBotGroups(runtime).ownershipGroupRefs()
+  } catch {
+    return []
+  }
+}
+
 export function runtimeBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime {
   let groups = runtimes.get(runtime)
   if (!groups) {
     groups = new BotGroupRuntime(runtime)
     runtimes.set(runtime, groups)
-    setEductRoomPosts(groups.store)
   }
   return groups
 }
@@ -207,6 +228,9 @@ export class BotGroupRuntime {
   readonly store: BotGroupStore
   private readonly homeFolderIdSet = new Set<string>()
   private homeFolderIdSnapshot: readonly string[] = []
+  private ownershipGroupRefsCache:
+    | readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[]
+    | null = null
   /** Serializes membership, send and stop per room. */
   readonly queues = new Map<string, Promise<void>>()
   /** Operations whose native admission is in flight. */
@@ -223,7 +247,19 @@ export class BotGroupRuntime {
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
+    this.ownershipGroupRefsCache = null
     this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+  }
+
+  ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
+    if (this.ownershipGroupRefsCache === null) {
+      this.ownershipGroupRefsCache = this.store.list().map((group) => ({
+        id: group.id,
+        folderWorkspaceId: group.folderWorkspaceId,
+        name: group.name
+      }))
+    }
+    return this.ownershipGroupRefsCache
   }
 
   homeFolderIds(): readonly string[] {
@@ -234,12 +270,15 @@ export class BotGroupRuntime {
     if (folderWorkspaceId && !this.homeFolderIdSet.has(folderWorkspaceId)) {
       this.homeFolderIdSet.add(folderWorkspaceId)
       this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+      this.ownershipGroupRefsCache = null
     }
   }
 
   untrackHomeFolderId(folderWorkspaceId: string): void {
     if (this.homeFolderIdSet.delete(folderWorkspaceId)) {
       this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+      this.ownershipGroupRefsCache = null
+      notifyLocalBotOwnershipGone(folderWorkspaceId)
     }
   }
 
@@ -255,10 +294,8 @@ export class BotGroupRuntime {
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
-  send = (
-    input: z.infer<typeof BotGroupSend>,
-    options?: Parameters<typeof sendBotGroupMessage>[2]
-  ) => sendBotGroupMessage(this, input, options)
+  send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
+    sendBotGroupMessage(this, input, options)
   newThread = (groupId: string) =>
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
@@ -285,11 +322,8 @@ export class BotGroupRuntime {
     targetBotId: string,
     sending: Parameters<typeof groupPeerScope>[3]
   ) => groupPeerScope(this, sessionId, targetBotId, sending)
-  assertPeerScope = (scope: GroupPeerScope | null | undefined) => {
-    if (scope) {
-      assertGroupPeerScope(this, scope)
-    }
-  }
+  assertPeerScope = (scope: GroupPeerScope | null | undefined) =>
+    scope ? assertGroupPeerScope(this, scope) : undefined
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
   narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>>(
