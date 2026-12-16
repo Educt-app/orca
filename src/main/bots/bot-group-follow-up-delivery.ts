@@ -16,6 +16,7 @@ import {
   type StructuredSessionTurnSend
 } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import type { AgentSessionWireRefusal } from '../../shared/agent-session/failures/agent-session-wire-refusals'
+import { eductRoomPostJoins } from '../educt/rooms/educt-room-store'
 
 /** A room post that takes over a turn it joins: a person's own post in that same room (any of the
  *  group's threads with `anyThread`, for readers of a whole group; a steer only joins its own). */
@@ -85,6 +86,8 @@ async function personTurnToJoin(
     opening.message.threadId !== message.threadId ||
     opening.message.sequence >= message.sequence ||
     !isBotGroupPersonPost(opening.message) ||
+    // Educt fork: only the turn's own asker joins it; another person's post waits in the queue.
+    !eductRoomPostJoins(opening.message, message) ||
     isGroupTurnStopped(groups, opening.message, opening.turn)
   ) {
     return undefined

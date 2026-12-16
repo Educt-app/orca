@@ -25,7 +25,8 @@ const ADMIN_PERMISSIONS: ReadonlySet<RpcMethodPermission> = new Set([
 ])
 
 /** The same reached with the plain `workspace` permission: the server's Orca Cloud and Google
- *  accounts, an agent account's sign-in, the browser's saved logins, project secrets, saved SSH
+ *  accounts, an agent account's sign-in, the browser's saved logins (and bringing in those of the
+ *  host's own browsers), project secrets, saved SSH
  *  targets, the host's MCP servers, releasing what auto-review refused; a bot's credentials (its
  *  tools' and Composio's sign-ins, its Google setup); sharing a bot off this server (to phones,
  *  through Orca Cloud, by offer, or letting someone onto it); pairing a phone through a paired
@@ -67,6 +68,11 @@ const ADMIN_METHODS: ReadonlySet<string> = new Set([
   'bots.tools.signIn.cancel',
   'bots.tools.signIn.finish',
   'bots.tools.signIn.start',
+  'browser.profileCookieRefreshSource',
+  'browser.profileImportFromBrowser',
+  'browser.profileImportSitesFromBrowser',
+  'browser.profileListSourceSites',
+  'browser.profileRefreshCookies',
   'browser.setCredentials',
   'google.finishSignIn',
   'google.signIn.cancel',

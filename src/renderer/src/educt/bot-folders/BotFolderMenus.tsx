@@ -26,7 +26,7 @@ import {
   useEductHostFolders,
   type EductFolderEntry
 } from './bot-folder-catalog'
-import { openEductFolderDialog } from './BotFolderDialogs'
+import { openEductFolderDialog, useEductFolderDialogShown } from './BotFolderDialogs'
 
 const byName = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
 
@@ -109,10 +109,15 @@ export function EductNewFolderMenuItem({
     const host = hosts.get(hostId)
     return host ? [{ hostId, machine: host.machine }] : []
   })
+  const dialogShown = useEductFolderDialogShown()
   const label = t('educt.botFolders.newFolder', 'New folder')
   const create = (hostId: ExecutionHostId): void =>
     openEductFolderDialog({ mode: 'create', hostId, entries: [] })
   const only = able.length === 1 ? able[0] : undefined
+  // The dialog lives with the section's list: with no list on screen, there is no folder to offer.
+  if (!dialogShown) {
+    return null
+  }
   if (only) {
     return (
       <DropdownMenuItem onSelect={() => create(only.hostId)}>

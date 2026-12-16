@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PersonTypist } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { BotItemEvent } from '../../../../shared/bots/bot-items'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -107,7 +107,10 @@ export function useEductOtherTypist(typist: PersonTypist | undefined): PersonTyp
 export function useEductViewerAccount(
   actor: BotItemEvent['actor'] | undefined
 ): string | null | undefined {
-  const cloud = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const cloud = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
   const mine = useEductMyAccounts()
   const person = actor?.kind === 'owner' ? actor.person : undefined
   return person && mine.has(person.accountId) ? person.accountId : cloud

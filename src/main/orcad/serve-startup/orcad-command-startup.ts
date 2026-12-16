@@ -5,6 +5,7 @@ import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-su
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 import { resolveOrcadInstallRoot, resolveUserDataPath } from '../host-runtime/orcad-app-paths'
 import { configureOrcadRemoteUpdaterForLaunch } from '../updates/orcad-remote-updater-eligibility'
+import { eductServerUpdaterLaunch } from '../../educt/server/educt-server-updates'
 import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
 import {
   installOrcadShutdownSignals,
@@ -27,14 +28,15 @@ export type OrcadLaunch = {
 
 const defaultBeforeStart = (launch: OrcadLaunch): Promise<unknown> =>
   configureOrcadRemoteUpdaterForLaunch(
-    {
+    // Educt fork: the fork's server never loads upstream's updater (educt-server-updates.ts).
+    eductServerUpdaterLaunch({
       platform: process.platform,
       arch: process.arch,
       supervisorOwned: launch.supervisorOwned,
       supervised: process.env[ORCA_SERVE_SUPERVISED_ENV] === '1',
       managed: Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]),
       appImage: Boolean(process.env[ORCA_SERVE_APPIMAGE_ENV])
-    },
+    }),
     {
       userDataPath: resolveUserDataPath(),
       installRoot: launch.installRoot,

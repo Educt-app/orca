@@ -6,6 +6,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry as BotSidebarListEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { useEductDrawnEntries } from '@/educt/bot-folders/bot-folder-rows'
 
 export type BotSidebarSelectionEntry = BotSidebarListEntry<Bot, BotGroup, FolderWorkspace>
 
@@ -29,7 +30,9 @@ export function useBotSidebarSelection(args: {
   readonly activeWorkspaceId: string | null
   readonly activeGroupId: string | null | undefined
 }): (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection {
-  const { entries, activeWorkspaceId, activeGroupId } = args
+  const { activeWorkspaceId, activeGroupId } = args
+  // Educt fork: a range covers what is on screen, in the order the folders draw it.
+  const entries = useEductDrawnEntries(args.entries)
   const activeEntryId = useMemo(
     () =>
       entries.find((entry) =>

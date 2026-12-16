@@ -1,9 +1,10 @@
 // Educt fork: what only who asked for a turn, or an admin, may do to it, checked after the role rules
 // (educt-roles.ts) with the chat's journal read. Answering or dismissing an agent's approval or
 // question goes to the person of the turn that asked it. Stopping, rewinding, closing or deleting a
-// chat and switching its options go to the person of the turn running now; a chat with no turn
-// running is anyone's. Switching its agent travels on a send (`targetSelection`), so it waits in the
-// queue like any message and never cuts into another person's turn. A bot's `approval` rule can give answering and stopping to any member
+// chat and switching its options or its agent go to the person of the turn running now; a chat with
+// no turn running is anyone's. An agent switched on a send (`targetSelection`) waits in the queue
+// like any message and never cuts into another person's turn. The app a turn drew (an MCP app) runs
+// its tools and reads in that turn's own process, with its person's sign-ins: only that person's. A bot's `approval` rule can give answering and stopping to any member
 // or to an admin alone instead (educt-bot-access.ts). A queued message is its writer's to change, move or send, and
 // joins a running turn only of its writer's, whoever sends it: the turn runs on its person's Claude account.
 // What stops many chats at once (a workspace, a bot, a room) waits until no other person's turn runs
@@ -74,6 +75,28 @@ const TURN_RULES: Readonly<Record<string, TurnRule>> = {
     sessionAt: 'envelope',
     running: true,
     action: 'mudar as opções do chat'
+  },
+  'agentSession.setTargetSelection': {
+    sessionAt: 'envelope',
+    running: true,
+    action: 'trocar o agente do chat'
+  },
+  'agentSession.mcpAppCallTool': {
+    decides: true,
+    sessionAt: 'params',
+    item: itemId,
+    action: 'usar o app que o agente abriu'
+  },
+  'agentSession.mcpAppSetModelContext': {
+    decides: true,
+    sessionAt: 'params',
+    item: itemId,
+    action: 'usar o app que o agente abriu'
+  },
+  'agentSession.mcpAppReadResource': {
+    sessionAt: 'params',
+    item: itemId,
+    action: 'ler pelo app que o agente abriu'
   },
   'agentSession.close': { sessionAt: 'params', running: true, action: 'fechar o chat' },
   'agentSession.delete': { sessionAt: 'params', running: true, action: 'apagar o chat' },

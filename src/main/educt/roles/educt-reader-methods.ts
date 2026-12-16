@@ -8,7 +8,7 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
   agentActivity: 'marks',
   agentCliUpdate: 'subscribe',
   agentSession:
-    'accountUsage agents commands continuationContext conversationOutline currentRequests earlierOperations find handoffStatus history item mcpAppDocument mcpAppReadResource modelCatalog options readVisual readVisualImage sendRecorded subscribe subscribeAvailability subscribeStatus subscribeTurnCompletions unsubscribe',
+    'accountUsage agents commands continuationContext conversationOutline currentRequests earlierOperations find handoffStatus history item mcpAppDocument modelCatalog options readVisual readVisualImage sendRecorded subscribe subscribeAvailability subscribeStatus subscribeTurnCompletions unsubscribe',
   agentSessionAttachment: 'read readTextChunk',
   aiVault: 'listSessions resolveSessionTitles searchSessions searchStatus',
   artifacts: 'getPublishedLink list',
@@ -21,7 +21,7 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
   connector: 'slackMirror.status',
   emulator: 'availability list listDevices listSimulators',
   files:
-    'hostPathsExist list listAll listMarkdownDocuments pathsExist read readChatImage readChunk readDir readDocPreview readDocPreviewChunk readPreview readTerminalArtifact readTerminalArtifactChunk readTerminalArtifactPreview resolveTerminalPath search searchPaths stat statTerminalArtifact unwatch watch',
+    'list listAll listMarkdownDocuments pathsExist read readChatImage readChunk readDir readDocPreview readDocPreviewChunk readPreview readTerminalArtifact readTerminalArtifactChunk readTerminalArtifactPreview resolveTerminalPath search searchPaths stat statTerminalArtifact unwatch watch',
   folderWorkspace: 'getPathStatus list show',
   git: 'blame diff history refs status taskFolderMemberDiff taskFolderStatus',
   github:

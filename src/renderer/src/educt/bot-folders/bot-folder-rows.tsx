@@ -147,6 +147,23 @@ export function useEductRootEntries<E extends EductFolderableEntry>(entries: rea
   return useMemo(() => eductFolderRows(entries, hosts, () => false).rootEntries, [entries, hosts])
 }
 
+/** The entries on screen, in the order the folders draw them: each folder's (unless folded), then
+ *  the ones in no folder. A range picked with Shift covers what is seen between its two ends, never
+ *  a bot of a folded folder. */
+export function useEductDrawnEntries<E extends EductFolderableEntry>(
+  entries: readonly E[]
+): readonly E[] {
+  const hostIds = [...new Set(entries.map((entry) => ownerOf(entry).hostId))]
+  const { hosts, collapsed } = useEductHostFolders(hostIds)
+  return useMemo(
+    () =>
+      eductFolderRows(entries, hosts, (key) => collapsed.has(key)).rows.filter(
+        (row): row is E => row.kind !== 'educt-folder'
+      ),
+    [entries, hosts, collapsed]
+  )
+}
+
 /** Upstream's list of the Bots section, drawn over the folders' rows, with the folders' dialogs. It
  *  takes the list's own props, so the section only swaps the component: its file is at upstream's
  *  line limit. */

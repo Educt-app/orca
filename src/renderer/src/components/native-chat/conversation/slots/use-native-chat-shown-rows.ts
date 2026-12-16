@@ -33,10 +33,15 @@ export function useNativeChatShownRows(
         : withoutPullRequestEventRows({ messages: structureMessages, turnKeys }),
     [showCiResultLines, structureMessages, turnKeys]
   )
-  // Educt fork: the turns of the author picked in the header's filter.
-  return useEductChatAuthorRows(eductChat, {
-    messages: shown.messages,
-    turnKeys: structure?.turnKeys ?? shown.turnKeys,
-    structureMessages: structure?.messages
-  })
+  // Educt fork: the turns of the author picked in the header's filter. The rows keep their identity
+  // while nothing changed, so the filter doesn't run again at every token of a streaming reply.
+  const rows = useMemo(
+    () => ({
+      messages: shown.messages,
+      turnKeys: structure?.turnKeys ?? shown.turnKeys,
+      structureMessages: structure?.messages
+    }),
+    [shown, structure]
+  )
+  return useEductChatAuthorRows(eductChat, rows)
 }

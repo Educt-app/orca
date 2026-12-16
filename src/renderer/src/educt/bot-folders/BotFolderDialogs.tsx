@@ -1,6 +1,8 @@
 // Educt fork: the one dialog that names a folder of the Bots section, new or renamed. The + menu, a
-// row's "Move to folder" and a folder's own menu open it; it is mounted once, by the Bots section.
-import React, { useId, useState, useSyncExternalStore } from 'react'
+// row's "Move to folder" and a folder's own menu open it; it is mounted with the section's list
+// (bot-folder-rows.tsx). While the list is not on screen nothing would show a request, so none is
+// taken and the + menu offers no folder.
+import React, { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -23,6 +25,8 @@ type FolderDialogRequest =
 
 let request: { asked: FolderDialogRequest; opening: number } | null = null
 let openings = 0
+/** The dialogs mounted now. */
+let shown = 0
 const listeners = new Set<() => void>()
 
 function setRequest(next: FolderDialogRequest | null): void {
@@ -40,10 +44,26 @@ function subscribe(listener: () => void): () => void {
 
 /** Asks for a new folder on `hostId` (with `entries` moved into it), or a folder's new name. */
 export function openEductFolderDialog(next: FolderDialogRequest): void {
-  setRequest(next)
+  if (shown > 0) {
+    setRequest(next)
+  }
+}
+
+/** Whether a folder dialog is mounted to show what `openEductFolderDialog` asks. */
+export function useEductFolderDialogShown(): boolean {
+  return useSyncExternalStore(subscribe, () => shown > 0)
 }
 
 export function EductBotFolderDialogs(): React.JSX.Element | null {
+  useEffect(() => {
+    shown += 1
+    listeners.forEach((listener) => listener())
+    return () => {
+      shown -= 1
+      // A request left open would come back by itself with the next list.
+      setRequest(null)
+    }
+  }, [])
   const current = useSyncExternalStore(subscribe, () => request)
   // Keyed by the opening, so each one starts from its own name.
   return current ? (

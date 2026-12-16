@@ -1,6 +1,6 @@
 // Educt fork: the server never installs upstream's Orca over the fork's (EDUCT.md, Sincronizar com o
 // upstream). orcad's remote updater downloads from stablyai/orca. Since v1.4.311 upstream loads it
-// when a supervised Linux server starts; the fork keeps it from loading (educt-server-updates.ts),
+// when a supervised Linux server starts; the fork's start keeps it from loading (educt-server-updates.ts),
 // and the desktop's updater is off in Orca Dev. When a sync wires either one, or imports orcad's
 // updater, in a new place, the first test fails: block it in the fork, or point it at the fork's
 // releases, before merging. It reads the clone with git grep, as the fork is synced in a clone.
@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { configureOrcadRemoteUpdaterForLaunch } from '../../orcad/updates/orcad-remote-updater-eligibility'
+import { eductServerUpdaterLaunch } from '../server/educt-server-updates'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 
@@ -58,14 +59,15 @@ describe('Educt server updates', () => {
       )
       writeFileSync(join(dir, 'server', 'bin', 'orca-ide'), '')
       const loaded = await configureOrcadRemoteUpdaterForLaunch(
-        {
+        // As the server's start passes its launch (orcad-command-startup.ts).
+        eductServerUpdaterLaunch({
           platform: 'linux',
           arch: 'x64',
           supervisorOwned: true,
           supervised: true,
           managed: false,
           appImage: false
-        },
+        }),
         {
           userDataPath: join(dir, 'data'),
           installRoot: join(dir, 'server', 'app'),

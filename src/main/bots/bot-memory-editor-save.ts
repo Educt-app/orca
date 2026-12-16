@@ -11,6 +11,8 @@ import {
 import type { Bot } from '../../shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
+import { getActiveRpcCaller } from '../runtime/rpc/callers/active-call'
+import { eductMemoryPersonOf } from '../educt/memory/educt-memory-authors'
 
 /** Per MEMORY.md path, the editor save that landed last and the text it wrote, until it is recorded. */
 const landed = new Map<string, { order: number; text: string }>()
@@ -61,6 +63,11 @@ export async function botMemoryEditorSave(
   if (basename(path) !== 'MEMORY.md') {
     return null
   }
+  // Educt fork: the person whose editor saved, read while their call is still the active one.
+  const author = {
+    kind: 'owner' as const,
+    ...eductMemoryPersonOf({ caller: getActiveRpcCaller() })
+  }
   const { fs, record } = host
   const botsRoot = host.botsRoot()
   // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
@@ -75,7 +82,7 @@ export async function botMemoryEditorSave(
     // Before any chat read MEMORY.md, the record starts from the file this save replaced.
     record.started(bot.id, replaced)
     void record
-      .change(bot.id, botHomeFolder(bot, botsRoot), { kind: 'owner' }, () => {
+      .change(bot.id, botHomeFolder(bot, botsRoot), author, () => {
         const made = botMemoryChange(replaced, saved)
         const latest = landed.get(path)
         if (!latest || latest.order === order) {

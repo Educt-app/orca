@@ -40,6 +40,7 @@ describe('Educt turn rules', () => {
       ['agentSession.cancel', envelope],
       ['agentSession.rewind', envelope],
       ['agentSession.setOption', envelope],
+      ['agentSession.setTargetSelection', envelope],
       ['agentSession.close', { sessionId: 's1' }],
       ['agentSession.delete', { sessionId: 's1' }]
     ] as const) {
@@ -110,6 +111,35 @@ describe('Educt turn rules', () => {
         itemId: 'ask-1'
       })
     expect([await skip('ana'), await skip('bia')]).toEqual([null, expect.stringContaining(OWN)])
+  })
+
+  it("leaves the app a turn drew to that turn's person: its tools, its context and its reads", async () => {
+    const { as, devices } = await eductRolesServer(dir)
+    serveChats({
+      s1: {
+        turns: [{ turnId: 't1', opener: { deviceId: devices.ana!, person: 'ana' } }],
+        prompts: [{ itemId: 'app-1', turnId: 't1' }]
+      }
+    })
+    for (const method of [
+      'agentSession.mcpAppCallTool',
+      'agentSession.mcpAppSetModelContext',
+      'agentSession.mcpAppReadResource'
+    ]) {
+      const use = (who: string, itemId = 'app-1') =>
+        eductTurnRefusal(method, as(who), { sessionId: 's1', itemId })
+      expect([method, await use('ana')]).toEqual([method, null])
+      expect([method, await use('bia')]).toEqual([method, expect.stringContaining(OWN)])
+      // A row no turn of a person drew proves no one.
+      expect([method, await use('ana', 'missing')]).toEqual([method, expect.stringContaining(OWN)])
+      expect(eductTurnRefusal(method, as('adm'), { sessionId: 's1', itemId: 'app-1' })).toBeNull()
+    }
+    // The app's own document is what the chat already shows.
+    const document = eductTurnRefusal('agentSession.mcpAppDocument', as('bia'), {
+      sessionId: 's1',
+      itemId: 'app-1'
+    })
+    expect(document).toBeNull()
   })
 
   it("leaves a queued message to its writer, and out of another person's running turn", async () => {
