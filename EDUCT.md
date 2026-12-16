@@ -448,7 +448,7 @@ Pedido do Faisst em 15/12/2026: um bot que sincronize o fork com o Orca oficial 
 
      ```bash
      orca automations create --name "Sync diário com o Orca oficial" --bot "Educt Sync" \
-       --trigger daily --time 08:00 --timezone America/Sao_Paulo --runs-in new \
+       --trigger daily --time 10:00 --timezone America/Sao_Paulo --runs-in new \
        --precheck "/bin/zsh -lc 'node ~/orca-sync/config/scripts/educt/educt-upstream-sync-check.mjs'" \
        --precheck-timeout 120 \
        --prompt "Há uma release nova do Orca oficial. Sincronize o fork com ela, seguindo o seu SOUL.md do começo ao fim."
