@@ -390,7 +390,7 @@ Sem filtro, mostra as 50 ações mais novas, da mais antiga para a mais nova, na
 ## Ambiente
 
 - Node 24 e o pnpm fixado em `packageManager` do `package.json`. Sem instalar o pnpm globalmente: `npx --yes pnpm@12.18.0 <comando>`.
-- O Node 24.5.0 não serve para parte dos testes: o `node:sqlite` dele recusa parâmetros numerados (`?1`) com `column index out of range`. Falham o `educt-send-admission-seam.test.ts` (na `educt` também, antes de qualquer sincronização), os testes do upstream que usam o mesmo equipamento de chat (`createQueuedMessageTestRig`) e os de pedidos entre servidores pareados (`paired-server-asks-store.ts`), e o portão `check:changed` não fecha. É o defeito [nodejs/node#59340](https://github.com/nodejs/node/issues/59340), corrigido no Node 24.7.0: use o 24.7.0 ou mais novo. O servidor não é afetado, porque o pacote que o `build:orcad` gera roda no Node que o projeto fixa (24.22.3, baixado para `out/runtimes/`), e nele a mesma consulta funciona.
+- O Node 24.5.0 não serve para parte dos testes: o `node:sqlite` dele recusa parâmetros numerados (`?1`) com `column index out of range`. Falham o `educt-send-admission-seam.test.ts` (na `educt` também, antes de qualquer sincronização), os testes do upstream que usam o mesmo equipamento de chat (`createQueuedMessageTestRig`) e os de pedidos entre servidores pareados (`paired-server-asks-store.ts`), e o portão `check:changed` não fecha. É o defeito [nodejs/node#59340](https://github.com/nodejs/node/issues/59340), corrigido no Node 24.7.0: use o 24.7.0 ou mais novo. O servidor não é afetado, porque o pacote que o `build:orcad` gera roda no Node que o projeto fixa (24.22.3, baixado para `out/runtimes/`), e nele a mesma consulta funciona. Para rodar um comando com o Node que o projeto fixa (o mais novo em `out/runtimes`, baixado pelo `build:orcad`), passe-o por `config/scripts/educt/with-pinned-node.sh`.
 - Instalar: `npx --yes pnpm@12.18.0 install --frozen-lockfile` e `npx --yes pnpm@12.18.0 -C mobile install --frozen-lockfile`.
 - As regras de código do upstream valem aqui: `AGENTS.md`, `.github/CONTRIBUTING.md` e `docs/development.md`.
 
@@ -448,7 +448,7 @@ Pedido do Faisst em 15/12/2026: um bot que sincronize o fork com o Orca oficial 
 
      ```bash
      orca automations create --name "Sync diário com o Orca oficial" --bot "Educt Sync" \
-       --trigger daily --time 08:00 --timezone America/Sao_Paulo --runs-in new \
+       --trigger daily --time 10:00 --timezone America/Sao_Paulo --runs-in new \
        --precheck "/bin/zsh -lc 'node ~/orca-sync/config/scripts/educt/educt-upstream-sync-check.mjs'" \
        --precheck-timeout 120 \
        --prompt "Há uma release nova do Orca oficial. Sincronize o fork com ela, seguindo o seu SOUL.md do começo ao fim."
