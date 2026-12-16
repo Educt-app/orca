@@ -13,6 +13,7 @@ import {
   unbindEductClaudeAccount
 } from './educt-claude-accounts'
 import {
+  eductAccountUsageFor,
   eductAccountsFor,
   eductOwnClaudeAccountCall,
   eductOwnClaudeSelected
@@ -128,4 +129,17 @@ it('shows a member their own Claude account and its usage alone, and an admin ev
   expect(eductOwnClaudeSelected(ANA, delta)).toBeUndefined()
   expect(eductAccountsFor(ADM, snapshot)).toBe(snapshot)
   expect(eductAccountsFor(undefined, snapshot)).toBe(snapshot)
+})
+
+it("hides a chat's account usage from a member and a reader, a Claude chat's too", () => {
+  // Upstream v1.4.312 answers `/usage` in Claude chats with the account picked on the server.
+  const usage = {
+    status: 'ok',
+    account: { kind: 'managed', email: 'server@educt.app', displayName: 'Server' },
+    rateLimits: { provider: 'claude' }
+  }
+  expect(eductAccountUsageFor(ANA, usage)).toEqual({ status: 'unsupported' })
+  expect(eductAccountUsageFor({ ...ANA, role: 'reader' }, usage)).toEqual({ status: 'unsupported' })
+  expect(eductAccountUsageFor(ADM, usage)).toBe(usage)
+  expect(eductAccountUsageFor(null, usage)).toBe(usage)
 })
