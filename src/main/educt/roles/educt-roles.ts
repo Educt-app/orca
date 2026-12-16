@@ -28,8 +28,8 @@ const ADMIN_PERMISSIONS: ReadonlySet<RpcMethodPermission> = new Set([
  *  accounts, an agent account's sign-in, the browser's saved logins, project secrets, saved SSH
  *  targets, the host's MCP servers, releasing what auto-review refused; a bot's credentials (its
  *  tools' and Composio's sign-ins, its Google setup); sharing a bot off this server (to phones,
- *  through Orca Cloud, by offer, or letting someone onto it); and pairing a phone through a paired
- *  desktop. */
+ *  through Orca Cloud, by offer, or letting someone onto it); pairing a phone through a paired
+ *  desktop; and listing or deleting the server's old chats, other people's private ones included. */
 const ADMIN_METHODS: ReadonlySet<string> = new Set([
   ...TEAMMATE_ACCOUNT_WIDE,
   'agentSession.approveAutoReviewDenial',
@@ -86,6 +86,8 @@ const ADMIN_METHODS: ReadonlySet<string> = new Set([
   'ssh.addTarget',
   'ssh.removeTarget',
   'ssh.updateTarget',
+  'workspaceCleanup.deleteOldOrcaChats',
+  'workspaceCleanup.oldOrcaChats',
   ...Object.entries(EDUCT_BOT_METHODS)
     .filter(([name, kind]) => name.startsWith('mcpServers.') && kind !== 'reads')
     .map(([name]) => name)

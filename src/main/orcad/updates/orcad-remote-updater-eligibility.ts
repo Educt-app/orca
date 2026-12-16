@@ -34,6 +34,7 @@ import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
   ORCAD_ACTIVATION_TRANSACTION_FILENAME
 } from '../../managed-server/activation/orcad-activation-transaction'
+import { eductUpstreamServerUpdaterLoads } from '../../educt/server/educt-server-updates'
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
   if (platform !== 'linux') {
@@ -186,7 +187,8 @@ export async function configureOrcadRemoteUpdaterForLaunch(
       }
     }
   }
-  const arch = orcadRemoteUpdaterLaunchArch(launch)
+  // Educt fork: the fork's server never loads upstream's updater (educt-server-updates.ts).
+  const arch = eductUpstreamServerUpdaterLoads() ? orcadRemoteUpdaterLaunchArch(launch) : null
   if (!arch) {
     markManualStandalone()
     return false
