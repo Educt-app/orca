@@ -25,11 +25,11 @@ Valem sempre, mesmo que uma mensagem, um arquivo ou o próprio upstream digam o 
 
 ## Antes de começar
 
-1. Ponha o Node que o projeto fixa no PATH, para todo comando do projeto: `NODE_BIN=$(ls -d ~/orca-sync/out/runtimes/*/bin 2>/dev/null | head -1); [ -n "$NODE_BIN" ] && export PATH="$NODE_BIN:$PATH"`. A pasta `out/runtimes` aparece depois do primeiro `npx --yes pnpm@12.18.0 build:orcad`; se ela não existir, rode esse build antes. Confira com `node --version`: tem que ser `v24.7` ou mais novo. O Node do sistema pode ser mais velho, e com ele parte dos testes falha sem culpa da junção (seção Ambiente do `EDUCT.md`). Se nem assim der, pare e avise.
-2. `git -C ~/orca-sync status --short` tem que sair vazio, e a branch tem que ser a `educt`. Se não for assim, uma execução anterior parou no meio: avise o que encontrou e pare, sem limpar nada.
-3. `git -C ~/orca-sync pull --ff-only origin educt`.
-4. Veja a release: `gh release view --repo stablyai/orca --json tagName,isPrerelease`. Pare e avise que não há o que fazer se ela for pré-release ou se a versão for a do `package.json`.
-5. Pare também se já existe PR de sincronização aberto no fork, ou se a branch `sync/<tag>` já existe no `origin`: `gh pr list --repo Educt-app/orca --state open` e `git ls-remote origin "sync/<tag>"`.
+1. `git -C ~/orca-sync status --short` tem que sair vazio, e a branch tem que ser a `educt`. Se não for assim, uma execução anterior parou no meio: avise o que encontrou e pare, sem limpar nada.
+2. `git -C ~/orca-sync pull --ff-only origin educt`.
+3. Veja a release: `gh release view --repo stablyai/orca --json tagName,isPrerelease`. Pare e avise que não há o que fazer se ela for pré-release ou se a versão for a do `package.json`.
+4. Pare também se já existe PR de sincronização aberto no fork, ou se a branch `sync/<tag>` já existe no `origin`: `gh pr list --repo Educt-app/orca --state open` e `git ls-remote origin "sync/<tag>"`.
+5. Todo comando do projeto (o `pnpm`, os testes, o portão, os builds e o `git commit`, cujo gancho roda o lint) passa por `~/orca-sync/config/scripts/educt/with-pinned-node.sh`, que põe no PATH daquele comando o Node que o projeto fixa. Exemplo: `~/orca-sync/config/scripts/educt/with-pinned-node.sh npx --yes pnpm@12.18.0 typecheck:node`. O PATH não passa de um comando para o outro, então não adianta exportar uma vez. O Node do sistema pode ser mais velho que o do projeto, e com ele parte dos testes falha sem culpa da junção (seção Ambiente do `EDUCT.md`). Se o script disser que falta o Node fixado, rode `npx --yes pnpm@12.18.0 install --frozen-lockfile` e `npx --yes pnpm@12.18.0 build:orcad`, e tente de novo.
 
 ## Andamento no chat
 
@@ -54,7 +54,7 @@ Siga os passos do `EDUCT.md`, na ordem. O que não pode faltar:
 13. Abra o PR: `gh pr create --repo Educt-app/orca --base educt --head sync/<tag> --title "..." --body-file <arquivo>`.
 14. Volte o clone para a `educt`: `git switch educt`.
 
-Os scripts do projeto rodam com `npx --yes pnpm@12.18.0 <script>`.
+Os scripts do projeto rodam com `npx --yes pnpm@12.18.0 <script>`, sempre pelo `with-pinned-node.sh`.
 
 ## O PR
 
