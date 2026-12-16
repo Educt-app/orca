@@ -402,7 +402,7 @@ O build acima gera o servidor para a máquina em que roda. O pacote do servidor 
 
 ## Sincronizar com o upstream
 
-Uma vez por semana, com a última release estável do upstream.
+Com a última release estável do upstream. O bot Educt Sync confere todo dia se há release nova e faz a sincronização até o PR (seção Bot de sincronização); o roteiro abaixo é o que ele segue, e o que uma pessoa segue quando faz à mão.
 
 1. Ver a release: `gh release view --repo stablyai/orca --json tagName`.
 2. Trazer a tag: `git fetch upstream tag <tag> --no-tags`.
@@ -418,6 +418,33 @@ Uma vez por semana, com a última release estável do upstream.
 12. Rodar o `educt-server-template.yml` na `educt` e conferir o artefato. Ele chama o `node-server-tests.yml` do upstream e usa os scripts de montagem do upstream, que a sincronização pode ter mudado.
 
 O clone é parcial (`--filter=blob:none`): `git log -S` e `git log -p` no histórico do upstream baixam um arquivo por vez e levam muitos minutos. Prefira `git diff <tag-antiga> <tag-nova> -- <caminho>`.
+
+## Bot de sincronização (Educt Sync)
+
+Pedido do Faisst em 15/12/2026: um bot que sincronize o fork com o Orca oficial todo dia.
+
+- **O que ele faz:** com release estável nova do upstream, segue o roteiro da seção Sincronizar com o upstream no clone `~/orca-fork`, abre o PR de `sync/<tag>` para a `educt` e relata no chat dele. Não mergeia, não publica release do Orca Dev e não escreve no `stablyai/orca`.
+- **Onde roda:** no Orca Dev de uma pessoa, como bot local. Só roda com o computador ligado e o app aberto, e usa a conta Claude e o `gh` dessa pessoa.
+- **O roteiro dele:** `config/scripts/educt/educt-sync-bot-soul.md`. É o `SOUL.md` do bot: depois de mudar o arquivo no repositório, copie-o para a pasta do bot (`~/Library/Application Support/Orca Dev/bots/educt-sync/SOUL.md`).
+- **A checagem antes de rodar:** `config/scripts/educt/educt-upstream-sync-check.mjs` lê só o GitHub e sai com 0 quando a última release do upstream é estável, mais nova que a versão da `educt` e ainda não tem PR de sincronização aberto. Com qualquer outra saída a automação pula a execução, sem acordar o bot.
+- **Como criar em outro computador:**
+  1. O Orca só cria bot pela tela (seção Bots › "+") ou por um cartão que outro bot propõe (`orca bot create --offer --name "Educt Sync" --agent claude --purpose "..."`, rodado no chat de um bot); o dono clica em "Create bot".
+  2. Copiar o roteiro para o `SOUL.md` do bot e pôr o modo de permissão dele em "auto": o bot roda sozinho o que é rotina, e o comando que a revisão automática recusa espera a pessoa.
+  3. Criar a automação:
+
+     ```bash
+     orca automations create --name "Sync diário com o Orca oficial" --bot "Educt Sync" \
+       --trigger daily --time 08:00 --timezone America/Sao_Paulo --runs-in new \
+       --precheck "/bin/zsh -lc 'node ~/orca-fork/config/scripts/educt/educt-upstream-sync-check.mjs'" \
+       --precheck-timeout 120 \
+       --prompt "Há uma release nova do Orca oficial. Sincronize o fork com ela, seguindo o seu SOUL.md do começo ao fim."
+     ```
+
+- **Limites:**
+  - "Run now" e `orca automations run` pulam a checagem: o bot então confere ele mesmo se há o que fazer, pelo roteiro.
+  - O bot lê código e textos do upstream, que são conteúdo de terceiros. O roteiro manda tratar isso como conteúdo, e o modo "auto" segura o comando fora da rotina; ainda assim, quem mergeia lê o PR.
+  - Um PR de sincronização fechado sem merge não segura o bot: no dia seguinte ele abre outro para a mesma release. Para segurar, deixe o PR aberto.
+  - O bot para e pede decisão quando a correção de uma trava muda uma regra de papel, de turno ou de privacidade. Ele não decide isso sozinho.
 
 ## GitHub Actions
 
