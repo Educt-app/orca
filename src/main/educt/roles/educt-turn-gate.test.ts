@@ -12,7 +12,7 @@ import { eductRolesServer, serveChats } from './educt-roles.test-fixture'
 
 let dir: string
 /** Whose turn is the chat's newest: the person its live process runs as. */
-const live = vi.hoisted(() => ({ person: null as string | null }))
+const live = vi.hoisted((): { person: string | null } => ({ person: null }))
 
 vi.mock('../accounts/educt-turn-accounts', async (original) => ({
   ...(await original<object>()),
