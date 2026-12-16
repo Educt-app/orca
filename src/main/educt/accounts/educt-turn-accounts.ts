@@ -18,6 +18,7 @@ import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environm
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
 import { claudeConfigDirEnvPatch } from '../../claude/structured/launch/claude-config-dir-pin'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { dropMcpAppModelContext } from '../../native-chat/mcp-apps/mcp-app-model-context'
 import { eductStampedUser } from '../audit/educt-audit-asker'
 import { eductRoomPosts, eductRoomRequester } from '../rooms/educt-room-store'
 import { eductUserOfPairedDevice, eductUsersOnNow } from '../users/educt-device-registry'
@@ -84,6 +85,10 @@ async function askerOf(sessionId: string, submission: AgentJournalSubmission): P
   return asker === 'keep' ? (nextAsker.get(sessionId) ?? 'unknown') : asker
 }
 
+function personOf(asker: Asker | undefined): string | undefined {
+  return typeof asker === 'object' ? asker.person : asker
+}
+
 /** The delivery is about to hand `submission` over in chat `sessionId`. */
 export async function eductHandingOver(
   sessionId: string,
@@ -91,6 +96,11 @@ export async function eductHandingOver(
 ): Promise<void> {
   if (submission && eductUsersOnNow()) {
     const asker = await askerOf(sessionId, submission).catch((): Asker => 'unknown')
+    // What an app of the chat told the model was the last asker's to say (educt-turn-gate.ts):
+    // another person's turn starts without it.
+    if (personOf(nextAsker.get(sessionId)) !== personOf(asker)) {
+      dropMcpAppModelContext(sessionId)
+    }
     // The newest chats only: a closed chat's entry ages out.
     nextAsker.delete(sessionId)
     nextAsker.set(sessionId, asker)

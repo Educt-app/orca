@@ -42,6 +42,9 @@ export function EductMoveToFolderMenu({
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  // A new folder needs the dialog, which lives with the section's list: this menu also opens from
+  // the folded section's strip and from search results, where there is none.
+  const dialogShown = useEductFolderDialogShown()
   const host = useEductHostFolders([hostId]).hosts.get(hostId)
   if (!host) {
     return null
@@ -75,6 +78,7 @@ export function EductMoveToFolderMenu({
           ))}
         {host.folders.length > 0 ? <ContextMenuSeparator /> : null}
         <ContextMenuItem
+          disabled={!dialogShown}
           onSelect={() => openEductFolderDialog({ mode: 'create', hostId, entries: [entry] })}
         >
           <FolderPlus className="size-3.5" />

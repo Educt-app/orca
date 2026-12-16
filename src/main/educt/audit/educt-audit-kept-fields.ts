@@ -30,5 +30,6 @@ export const EDUCT_AUDIT_KEPT_FIELDS = [
   'enabled',
   'deleteFolder',
   'restoreFiles',
-  'takeOver'
+  'takeOver',
+  'confirmed'
 ] as const
