@@ -1,5 +1,6 @@
 // Educt fork: read and write educt-users.json for the admin scripts (see EDUCT.md).
 import {
+  chmodSync,
   chownSync,
   existsSync,
   readFileSync,
@@ -8,7 +9,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fail } from './educt-user-data.mjs'
 import {
@@ -73,9 +74,25 @@ export function readUsers(dataPath, systemDir = systemUsersDir(dataPath)) {
   return parsed
 }
 
+// Root's folder and the one above it, opened to the server (755) if a strict umask made them owner-only:
+// the server reads them as another user, and a folder it cannot look into stops pairing.
+export function openSystemUsersDir(systemDir) {
+  for (const dir of [dirname(systemDir), systemDir]) {
+    const mode = statSync(dir).mode & 0o7777
+    if ((mode & 0o055) !== 0o055) {
+      chmodSync(dir, mode | 0o055)
+      process.stdout.write(
+        `${dir} estava fechada para o servidor: ficou com a permissão 755. Um servidor que subiu com ela fechada não consegue parear ninguém: reinicie o servidor.\n`
+      )
+    }
+  }
+}
+
 // Checked with the server's own parser first: a file it rejects would refuse every device.
 // Atomic, since the server may read the file at any moment. In the data folder it is owner-only; in
-// root's folder it is root's, and the server reads it through its own group.
+// root's folder it is root's, and the server reads it through its own group. The mode is set after the
+// write: the write's own mode passes through the caller's umask, and with a strict one (077) the server
+// could not read root's copy and would keep the last one it read.
 export function writeEductUsers(dataPath, file, systemDir = systemUsersDir(dataPath)) {
   const invalid = parseEductUsers(JSON.stringify(file))
   if (typeof invalid === 'string') {
@@ -83,10 +100,13 @@ export function writeEductUsers(dataPath, file, systemDir = systemUsersDir(dataP
   }
   const path = usersFilePath(dataPath, systemDir)
   const temporary = `${path}.${process.pid}.tmp`
-  writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`, {
-    mode: systemDir ? 0o640 : 0o600
-  })
+  const mode = systemDir ? 0o640 : 0o600
+  if (systemDir) {
+    openSystemUsersDir(systemDir)
+  }
+  writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`, { mode })
   try {
+    chmodSync(temporary, mode)
     if (systemDir) {
       chownSync(temporary, 0, statSync(join(dataPath, DEVICES_FILENAME)).gid)
     }
