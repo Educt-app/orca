@@ -96,6 +96,8 @@ const DECISIONS: { [T in RuntimeClientEvent['type']]: Decision<T> } = {
   },
   pullRequestChanged: byHome((event) => event.worktreeId),
   activateWorktree: byHome((event) => event.worktreeId),
+  // A terminal agent's notice for a workspace: without a hidden bot's home.
+  terminalAgentAttention: byHome((event) => event.worktreeId),
   // Lists of workspaces: without a hidden bot's home; none left of those it named, no event.
   worktreesChanged: (event, deviceId) =>
     event.sortOrders

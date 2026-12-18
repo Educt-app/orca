@@ -40,8 +40,11 @@ export type EductFolderableEntry = { id: string } & (
   | { kind: 'group'; group: Owner }
 )
 
+// No `kind`: upstream's list takes rows of kind 'bot' or 'group' (or none), so a header says what it
+// is by `eductFolder`.
 export type EductFolderHeaderRow = {
-  kind: 'educt-folder'
+  kind?: undefined
+  eductFolder: true
   id: string
   hostId: ExecutionHostId
   folder: EductBotFolder
@@ -75,7 +78,7 @@ export function eductFolderRows<E extends EductFolderableEntry>(
     for (const folder of [...folders].sort((a, b) => byName.compare(a.name, b.name))) {
       const id = `educt-folder:${hostId}/${folder.id}`
       const block = {
-        header: { kind: 'educt-folder' as const, id, hostId, folder, count: 0, open: true },
+        header: { eductFolder: true as const, id, hostId, folder, count: 0, open: true },
         entries: []
       }
       blocks.push(block)
@@ -131,7 +134,7 @@ export function useEductBotFolderRows<E extends EductFolderableEntry>(
   const render =
     <Rest extends unknown[]>(draw: (entry: E, index: number, ...rest: Rest) => ReactNode) =>
     (row: E | EductFolderHeaderRow, _listIndex: number, ...rest: Rest): ReactNode => {
-      if (row.kind === 'educt-folder') {
+      if ('eductFolder' in row) {
         return <EductFolderHeader row={row} />
       }
       const index = rootIndex.get(row.id)
@@ -163,7 +166,7 @@ export function useEductDrawnEntries<E extends EductFolderableEntry>(
   return useMemo(
     () =>
       eductFolderRows(entries, hosts, (key) => collapsed.has(key)).rows.filter(
-        (row): row is E => row.kind !== 'educt-folder'
+        (row): row is E => !('eductFolder' in row)
       ),
     [entries, hosts, collapsed]
   )
