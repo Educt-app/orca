@@ -111,8 +111,19 @@ function ownSwitching(switching: unknown, own: string | null): unknown {
     : switching
 }
 
-/** settings.get as `user` may see it: in the host's account order and paused accounts, their own
- *  Claude account alone. */
+/** Each agent's environment with its variables' names only. */
+function namesOnly(agentEnv: unknown): unknown {
+  return Object.fromEntries(
+    Object.entries(fieldsOf(agentEnv)).map(([agent, env]) => [
+      agent,
+      Object.fromEntries(Object.keys(fieldsOf(env)).map((name) => [name, '']))
+    ])
+  )
+}
+
+/** The host's settings (settings.get, settings.getAgentLaunch) as `user` may see them: their own
+ *  Claude account alone in the account order and paused accounts, and no MiniMax account. A reader,
+ *  who launches no agent, gets the agents' environment variables without their values. */
 export function eductSettingsFor(user: EductUser | null | undefined, answer: unknown): unknown {
   if (!user || user.role === 'admin' || typeof answer !== 'object' || answer === null) {
     return answer
@@ -120,18 +131,20 @@ export function eductSettingsFor(user: EductUser | null | undefined, answer: unk
   const fields = fieldsOf(answer)
   const settings = fieldsOf(fields.settings)
   const own = eductLiveClaudeAccountOf(user.id)
-  const trimmed = (['pausedAccounts', 'providerAccountOrder'] as const).filter(
+  const accountLists = (['pausedAccounts', 'providerAccountOrder'] as const).filter(
     (key) => key in settings
   )
-  return trimmed.length === 0
-    ? answer
-    : {
-        ...fields,
-        settings: {
-          ...settings,
-          ...Object.fromEntries(trimmed.map((key) => [key, ownAccountIds(settings[key], own)]))
-        }
-      }
+  return {
+    ...fields,
+    settings: {
+      ...settings,
+      ...Object.fromEntries(accountLists.map((key) => [key, ownAccountIds(settings[key], own)])),
+      ...('minimaxGroupId' in settings ? { minimaxGroupId: '' } : {}),
+      ...(user.role === 'reader' && 'agentDefaultEnv' in settings
+        ? { agentDefaultEnv: namesOnly(settings.agentDefaultEnv) }
+        : {})
+    }
+  }
 }
 
 /** An answer carrying account states (a snapshot, a stream event, a sign-in status, a removal), as

@@ -68,7 +68,7 @@ export function eductAfterResult(
   if (BOT_RECORDS.has(methodName)) {
     return eductBotsWithOwnMarks(caller, listed)
   }
-  if (methodName === 'settings.get') {
+  if (methodName === 'settings.get' || methodName === 'settings.getAgentLaunch') {
     return eductSettingsFor(eductRoleUserOf(caller), listed)
   }
   if (methodName === 'agentSession.accountUsage') {
