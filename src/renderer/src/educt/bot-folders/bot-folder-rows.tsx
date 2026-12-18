@@ -113,9 +113,9 @@ export function useEductBotFolderRows<E extends EductFolderableEntry>(
 ): {
   rootEntries: E[]
   rows: (E | EductFolderHeaderRow)[]
-  render: (
-    draw: (entry: E, index: number) => ReactNode
-  ) => (row: E | EductFolderHeaderRow) => ReactNode
+  render: <Rest extends unknown[]>(
+    draw: (entry: E, index: number, ...rest: Rest) => ReactNode
+  ) => (row: E | EductFolderHeaderRow, listIndex: number, ...rest: Rest) => ReactNode
 } {
   const hostIds = [...new Set(entries.map((entry) => ownerOf(entry).hostId))]
   const { hosts, collapsed } = useEductHostFolders(hostIds)
@@ -127,15 +127,20 @@ export function useEductBotFolderRows<E extends EductFolderableEntry>(
     revealId
   )
   const rootIndex = new Map(rootEntries.map((entry, index) => [entry.id, index]))
+  // What the list passes after the index (its loading placeholder, the preview's ref) goes on to the entry.
   const render =
-    (draw: (entry: E, index: number) => ReactNode) =>
-    (row: E | EductFolderHeaderRow): ReactNode => {
+    <Rest extends unknown[]>(draw: (entry: E, index: number, ...rest: Rest) => ReactNode) =>
+    (row: E | EductFolderHeaderRow, _listIndex: number, ...rest: Rest): ReactNode => {
       if (row.kind === 'educt-folder') {
         return <EductFolderHeader row={row} />
       }
       const index = rootIndex.get(row.id)
       // An entry in a folder sits under its header and keeps its place: it doesn't drag.
-      return index === undefined ? <div className="pl-3">{draw(row, -1)}</div> : draw(row, index)
+      return index === undefined ? (
+        <div className="pl-3">{draw(row, -1, ...rest)}</div>
+      ) : (
+        draw(row, index, ...rest)
+      )
     }
   return { rootEntries, rows, render }
 }

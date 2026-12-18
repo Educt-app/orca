@@ -3,8 +3,9 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 // serialization for startup/readiness/provider calls so acceptance and Stop stay responsive.
 // Recover earlier-process queued sends before any handover; running commands block input.
 
-import { eductHandingOver } from '../../../educt/accounts/educt-turn-accounts'
+import * as educt from '../../../educt/accounts/educt-turn-accounts'
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
+import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -44,6 +45,10 @@ export class StructuredAgentSessionDeliveryLoop {
   private disposed = false
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
+
+  get isDisposed(): boolean {
+    return this.disposed
+  }
 
   isRunning(sessionId: string): boolean {
     return this.running.has(sessionId)
@@ -115,17 +120,13 @@ export class StructuredAgentSessionDeliveryLoop {
           }
           continue
         }
-        if (prepared.readiness) {
-          await prepared.readiness.wait()
+        const { readiness, awaited, clientMessageId } = prepared
+        if (readiness) {
+          await readiness.wait()
         }
         await prepared.before
         const handed = await owned(() =>
-          this.handOver(
-            sessionId,
-            prepared.awaited,
-            prepared.clientMessageId,
-            prepared.readiness !== null
-          )
+          this.handOver(sessionId, awaited, clientMessageId, readiness !== null)
         )
         if (handed === 'stop') {
           return
@@ -185,6 +186,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
+    // Automatic queue delivery assigns the card a fresh submission ID.
+    const selection = session.restartSelection
+    if (
+      selection &&
+      oldest.origin === 'host' &&
+      oldest.queuedMessageId === (selection.cardId ?? selection.messageId)
+    ) {
+      selection.cardId = oldest.queuedMessageId
+      selection.messageId = oldest.clientMessageId
+    }
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
@@ -193,8 +204,7 @@ export class StructuredAgentSessionDeliveryLoop {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
     // Educt fork: whose message goes next decides the account it runs on (educt-turn-accounts.ts).
-    await eductHandingOver(sessionId, oldest)
-    const switched = await this.deps.switchForSubmission?.(sessionId, oldest)
+    const switched = await educt.eductSwitchForSubmission(this.deps, sessionId, oldest)
     if (switched === 'stop' || switched === 'continue') {
       return switched === 'stop' ? this.stop(sessionId) : 'continue'
     }
@@ -261,8 +271,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    await eductHandingOver(sessionId, next)
-    if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
+    if (await educt.eductChildMoved(this.deps, sessionId, next, waited)) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'
@@ -282,16 +291,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    return (
-      (await beginStructuredAgentSessionInputHandover(
+    const handOver = (bound: typeof next) =>
+      beginStructuredAgentSessionInputHandover(
         this.deps,
         sessionId,
         session,
         awaitedChild,
-        next,
+        bound,
         () => this.disposed
-      )) ?? 'continue'
-    )
+      )
+    return (await withLiveBatchTurn(session.journal, next, handOver)) ?? 'continue'
   }
 
   private async fail(

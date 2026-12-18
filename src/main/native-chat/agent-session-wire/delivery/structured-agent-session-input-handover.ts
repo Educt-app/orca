@@ -21,12 +21,16 @@ import {
   beginSubmissionHandover,
   type StructuredAgentSessionPendingHandover
 } from './structured-agent-session-handover'
-import { assertStructuredAgentSessionInputReady } from './structured-agent-session-input-readiness'
+import {
+  assertStructuredAgentSessionInputReady,
+  rejectUnreadyInput,
+  settleRestartSelection
+} from './structured-agent-session-input-readiness'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
 import {
   refusedStructuredAgentSessionStart,
   failedStructuredAgentSessionInputContinuation,
-  type startThatFailedWhileQueued
+  type StartFailure
 } from '../startup/structured-agent-session-start-failure-row'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
@@ -36,15 +40,13 @@ const neverReachedAgent = () => ({
   failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
 })
 
-type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
-
 /** The scheduler's selected input keeps one handover while its exact child binding changes. */
 export async function beginStructuredAgentSessionInputHandover(
   deps: StructuredAgentSessionDeliveryLoopDeps,
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   awaitedChild: StructuredAgentSessionProviderChild,
-  next: AgentJournalSubmission,
+  next: AgentJournalSubmission & { liveTurnId?: string },
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
@@ -72,11 +74,7 @@ export async function beginStructuredAgentSessionInputHandover(
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
-    await session.journal.resolveDispatch({
-      clientMessageId: next.clientMessageId,
-      fence: binding.fence,
-      ...error.outcome
-    })
+    await rejectUnreadyInput(session, next.clientMessageId, binding.fence, error.outcome)
     return null
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
@@ -298,6 +296,7 @@ export async function beginStructuredAgentSessionInputHandover(
       workChanged: () => deps.workChanged?.(sessionId),
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
+      settled: (id) => settleRestartSelection(session, id),
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)
