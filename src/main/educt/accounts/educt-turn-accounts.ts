@@ -23,6 +23,7 @@ import { dropMcpAppModelContext } from '../../native-chat/mcp-apps/mcp-app-model
 import { eductStampedUser } from '../audit/educt-audit-asker'
 import { eductRoomPosts, eductRoomRequester } from '../rooms/educt-room-store'
 import { eductUserOfPairedDevice, eductUsersOnNow } from '../users/educt-device-registry'
+import { isEductBackgroundRun } from './educt-background-runs'
 import { eductLiveClaudeAccountOf } from './educt-claude-accounts'
 
 export const EDUCT_NO_CLAUDE_ACCOUNT =
@@ -92,9 +93,10 @@ async function askerOf(sessionId: string, submission: AgentJournalSubmission): P
   const asker = askerOfRow(await reads.itemDetail(key))
   // A continue goes on for the chat's asker; after a restart no one knows it, so it doesn't run.
   // Orca's own turn goes on for it too; in a chat no one has asked in yet (a new bot's first turn,
-  // or after a restart) it has no person.
+  // or after a restart) it has no person. Neither has a background run's.
   if (asker === 'keep' || asker === 'orca') {
-    return nextAsker.get(sessionId) ?? (asker === 'orca' ? 'upstream' : 'unknown')
+    const nobody = asker === 'orca' || isEductBackgroundRun(sessionId)
+    return nextAsker.get(sessionId) ?? (nobody ? 'upstream' : 'unknown')
   }
   return asker
 }

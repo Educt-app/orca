@@ -14,6 +14,7 @@ import { removeTreeSync } from '../../../shared/file-write/windows-transient-loc
 import { resetEductAudit } from '../audit/educt-audit.test-fixture'
 import { eductRolesServer } from '../roles/educt-roles.test-fixture'
 import { setEductRoomPosts } from '../rooms/educt-room-store'
+import { setEductBackgroundRuns } from './educt-background-runs'
 import { bindEductClaudeAccount, setEductClaudeAccountsFolder } from './educt-claude-accounts'
 import {
   peekMcpAppModelContext,
@@ -121,6 +122,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   setEductRoomPosts(null)
+  setEductBackgroundRuns(() => false)
   resetEductTurnAccounts()
   resetEductAudit()
   journal.rows.clear()
@@ -273,6 +275,25 @@ it("runs Orca's own turn to a bot on the chat's person, and a new bot's first on
   resetEductTurnAccounts()
   await eductHandingOver('chat', sent('card-2', { origin: 'card-answer' }))
   expect(eductTurnAccount('chat')).toBeUndefined()
+  resetEductTurnAccounts()
+  await eductHandingOver('chat', sent('continue', {}))
+  expect(eductTurnAccount('chat')).toBe('missing')
+})
+
+it("runs a bot's look around or tidy-up on the server's account, and a person's message in it on hers", async () => {
+  setEductBackgroundRuns((sessionId) => sessionId === 'look')
+  // Orca opens it with no person: its first turn, and its continue even after a restart.
+  await eductHandingOver('look', sent('look-1', {}))
+  expect(eductTurnAccount('look')).toBeUndefined()
+  resetEductTurnAccounts()
+  await eductHandingOver('look', sent('look-continue', {}))
+  expect(eductTurnAccount('look')).toBeUndefined()
+  // A person who writes in it runs on her own account, and one with none is refused.
+  await eductHandingOver('look', sent('look-ana', typedBy('ana')))
+  expect(eductTurnAccount('look')).toEqual({ accountId: 'acc-ana' })
+  await eductHandingOver('look', sent('look-adm', typedBy('adm')))
+  expect(eductTurnAccount('look')).toBe('missing')
+  // Any other chat's continue still doesn't run after a restart.
   resetEductTurnAccounts()
   await eductHandingOver('chat', sent('continue', {}))
   expect(eductTurnAccount('chat')).toBe('missing')
