@@ -396,6 +396,16 @@ Sem filtro, mostra as 50 ações mais novas, da mais antiga para a mais nova, na
 - Instalar: `npx --yes pnpm@12.18.0 install --frozen-lockfile` e `npx --yes pnpm@12.18.0 -C mobile install --frozen-lockfile`.
 - As regras de código do upstream valem aqui: `AGENTS.md`, `.github/CONTRIBUTING.md` e `docs/development.md`.
 
+## Serviço do servidor compartilhado
+
+O servidor do InstaBox roda como o serviço `orca-educt` do systemd, com o usuário `orca`. Os agentes e os bots rodam dentro do serviço, e os builds e testes que eles disparam também.
+
+- A unidade leva `OOMPolicy=continue`. Sem isso, quando o kernel mata um processo do serviço por falta de memória (um build, um typecheck), o systemd derruba o serviço inteiro, com todos os chats.
+- A memória do serviço tem teto: `MemoryHigh=6G`, `MemoryMax=7G` e `MemorySwapMax=3G`, numa máquina de 8 GB com 4 GB de swap. Com o teto, a falta de memória fica dentro do serviço: o kernel mata o maior processo dele, que é o build, e o servidor segue.
+- `LogRateLimitIntervalSec=0`, pela auditoria (seção Auditoria).
+- Onde está: `/etc/systemd/system/orca-educt.service.d/` (`OOMPolicy`) e `systemctl set-property orca-educt MemoryHigh=6G MemoryMax=7G MemorySwapMax=3G`, que vale na hora, sem reiniciar o serviço.
+- Em 18/12/2026, o bot de sync rodou o typecheck e um build ao mesmo tempo no servidor. O pico foi de 7,4 GB de memória e 3,9 GB de swap, e o kernel matou o serviço. O roteiro do bot passou a rodar um comando pesado por vez (seção Bot de sincronização).
+
 ## Compilar e testar o servidor
 
 1. `npx --yes pnpm@12.18.0 build:mobile-web`

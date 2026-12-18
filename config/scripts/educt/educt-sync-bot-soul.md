@@ -44,9 +44,11 @@ Siga os passos do `EDUCT.md`, na ordem. O que não pode faltar:
 3. Num arquivo em conflito que o fork não toca, fique com a versão da tag. Num que o fork toca, parta da versão da tag e reaplique só as chamadas do fork.
 4. Antes do commit da junção, rode o `oxlint` nos arquivos do upstream que o fork toca: o upstream limita o tamanho dos arquivos, e o commit é recusado quando uma chamada do fork passa do limite.
 5. Rode o typecheck (`typecheck:node`, `typecheck:web`, `typecheck:cli`) e os testes do fork (`src/main/educt/`, `src/renderer/src/educt/`, `src/cli/educt/`, `config/scripts/educt/`).
+   - Rode cada typecheck sozinho, um depois do outro, com `--bun-concurrency=1 --bun-threads=2` no fim. Exemplo: `~/orca-sync/config/scripts/educt/with-pinned-node.sh npx --yes pnpm@12.18.0 typecheck:node --bun-concurrency=1 --bun-threads=2`.
+   - Nunca rode typecheck, testes, portão ou build ao mesmo tempo. Motivo: em 18/12/2026, o typecheck e um build juntos passaram dos 8 GB de memória do servidor, e o kernel matou o servidor inteiro.
 6. Compare os métodos entre a tag antiga e a nova, pelo catálogo gerado, e classifique cada método novo como o roteiro manda.
 7. Confira o atualizador do servidor.
-8. Rode o portão: `ORCA_BACKGROUND_LAUNCH=1 npx --yes pnpm@12.18.0 check:changed --base=<tag> --timeout=60`. Leia a linha "N check(s) passed" ou "failed" do resultado. O código de saída sozinho não basta.
+8. Rode o portão: `ORCA_BACKGROUND_LAUNCH=1 npx --yes pnpm@12.18.0 check:changed --base=<tag> --timeout=60 --maxWorkers=1`. O `--maxWorkers=1` é o modo de máquina compartilhada: menos processos de teste e de typecheck ao mesmo tempo. Leia a linha "N check(s) passed" ou "failed" do resultado. O código de saída sozinho não basta.
 9. Liste os fluxos novos do GitHub Actions que a tag trouxe, com os gatilhos de cada um: `git diff --name-only --diff-filter=A <tag-antiga> <tag> -- .github/workflows`. Faça isso antes do push: um fluxo novo chega ligado, e o que tem gatilho `push` roda já no push da branch.
 10. Dê push da branch: `git push -u origin sync/<tag>`.
 11. Compile e teste o servidor no GitHub, na branch do sync. Não compile no computador: o `build:orcad` falha num Linux mais novo que o do upstream, como o do servidor.
@@ -81,6 +83,7 @@ Em toda parada o clone volta para a `educt` com a árvore limpa, para a próxima
 - **Conflito sem resolução clara num arquivo que o fork toca:** `git merge --abort`, `git switch educt`, apague a branch local `sync/<tag>` e relate no chat qual arquivo e por quê. Sem PR.
 - **Junção feita, mas uma trava falha e a correção muda uma regra de papel, de turno ou de privacidade** (`seams`, pontos de integração, mapa de métodos, atualizador): dê commit do que tem, dê push da branch, abra o PR como rascunho (`--draft`) descrevendo a decisão que falta, e volte para a `educt`.
 - **O portão continua falhando depois de duas tentativas de correção:** mesma saída, PR como rascunho com o resultado do portão.
+- **Um comando morre com `Killed` ou código 137:** o servidor ficou sem memória. Não rode de novo. Pare e avise no chat qual comando morreu.
 - **O build do servidor no GitHub falha num job de Linux ou Windows:** leia o log do job (`gh run view <id> --repo Educt-app/orca --log-failed`). Se a causa for a junção e a correção não mexer em regra do fork, corrija, rode de novo o typecheck, os testes do fork e o portão, dê push e dispare o build de novo, uma vez. Senão, PR como rascunho com o link da execução e o job que falhou.
 - **Um commit depois do portão** (a correção do build, ou uma achada ao reler o lado do fork): typecheck, testes do fork e portão de novo, e o build no GitHub de novo, no commit novo. O PR traz os números do último commit.
 - **Depois do push, toda parada abre o PR, mesmo como rascunho.** Uma branch `sync/<tag>` no `origin` sem PR segura as execuções seguintes.
