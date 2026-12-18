@@ -301,8 +301,12 @@ it("runs a bot's look around or tidy-up opening on the server's account, and its
   resetEductTurnAccounts()
   await eductHandingOver('look', sent('look-continue-3', {}))
   expect(eductTurnAccount('look')).toBe('missing')
-  // Any other chat's message the host wrote has no person, even before a turn ended.
+  // A restart before any of its turns ended resumes the opening itself, on the server's account.
+  resetEductTurnAccounts()
   journal.endedTurns = 0
+  await eductHandingOver('look', sent('look-resume', {}))
+  expect(eductTurnAccount('look')).toBeUndefined()
+  // Any other chat's message the host wrote has no person, even before a turn ended.
   await eductHandingOver('chat', sent('continue', {}))
   expect(eductTurnAccount('chat')).toBe('missing')
 })
