@@ -116,12 +116,14 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
-  const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
-    deps.lookAround.botOfLook(id) !== null
-      ? 'look-around'
-      : deps.lookAround.botOfTidyUp(id) !== null
-        ? 'reply-only'
-        : null
+  const readOnlySession = educt.eductBackgroundRuns(
+    (id: string): 'look-around' | 'reply-only' | null =>
+      deps.lookAround.botOfLook(id) !== null
+        ? 'look-around'
+        : deps.lookAround.botOfTidyUp(id) !== null
+          ? 'reply-only'
+          : null
+  )
   const ownSkills = createBotOwnSkillsTurnSync({
     botById,
     botOfRecord,
