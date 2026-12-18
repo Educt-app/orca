@@ -400,11 +400,14 @@ Sem filtro, mostra as 50 ações mais novas, da mais antiga para a mais nova, na
 
 O servidor do InstaBox roda como o serviço `orca-educt` do systemd, com o usuário `orca`. Os agentes e os bots rodam dentro do serviço, e os builds e testes que eles disparam também.
 
-- A unidade leva `OOMPolicy=continue`. Sem isso, quando o kernel mata um processo do serviço por falta de memória (um build, um typecheck), o systemd derruba o serviço inteiro, com todos os chats.
-- A memória do serviço tem teto: `MemoryHigh=6G`, `MemoryMax=7G` e `MemorySwapMax=3G`, numa máquina de 8 GB com 4 GB de swap. Com o teto, a falta de memória fica dentro do serviço: o kernel mata o maior processo dele, que é o build, e o servidor segue.
+- `OOMPolicy=continue`: quando o kernel mata um processo do serviço por falta de memória, o systemd não derruba o serviço inteiro. Sem isso, um build morto derrubava todos os chats. Se o processo morto for o principal, o `Restart=on-failure` sobe o serviço de novo.
+- `OOMScoreAdjust=-500`: o servidor, e o que ele inicia, fica entre os últimos que o kernel escolhe para matar. Os processos filhos herdam esse valor.
+- O bot de sync põe `choom -n 1000 --` na frente dos comandos pesados (seção Bot de sincronização). Com isso, o build ou o typecheck é o primeiro escolhido. Um comando pesado sem `choom` disputa com os outros processos do serviço pelo tamanho.
+- Teto de memória: `MemoryMax=7G` e `MemorySwapMax=3G`, numa máquina de 8 GB com 4 GB de swap. Com o teto, a falta de memória acontece dentro do serviço, e o kernel não mata processos de fora dele. Não há `MemoryHigh`: ele deixaria lento o serviço inteiro, e não só o build.
+- Onde está: `/etc/systemd/system/orca-educt.service.d/oom-policy.conf` (`OOMPolicy` e `OOMScoreAdjust`) e `systemctl set-property orca-educt MemoryMax=7G MemorySwapMax=3G` (vale na hora). O `OOMScoreAdjust` vale para o serviço iniciado depois. Num serviço que já roda, aplique em cada processo com `sudo choom -p <pid> -n -500`, lendo os pids em `/sys/fs/cgroup/system.slice/orca-educt.service/cgroup.procs`.
 - `LogRateLimitIntervalSec=0`, pela auditoria (seção Auditoria).
-- Onde está: `/etc/systemd/system/orca-educt.service.d/` (`OOMPolicy`) e `systemctl set-property orca-educt MemoryHigh=6G MemoryMax=7G MemorySwapMax=3G`, que vale na hora, sem reiniciar o serviço.
-- Em 18/12/2026, o bot de sync rodou o typecheck e um build ao mesmo tempo no servidor. O pico foi de 7,4 GB de memória e 3,9 GB de swap, e o kernel matou o serviço. O roteiro do bot passou a rodar um comando pesado por vez (seção Bot de sincronização).
+- Em 18/12/2026, o bot de sync rodou o typecheck e um build ao mesmo tempo no servidor. O pico foi de 7,4 GB de memória e 3,9 GB de swap. O kernel matou o typecheck, e o systemd derrubou o serviço. A proteção acima foi aplicada no mesmo dia, sem reiniciar o serviço.
+- O upstream reserva até 7 GB por projeto no typecheck. Neste servidor, um typecheck sozinho ainda pode morrer por falta de memória: o bot para e avisa, e o servidor segue.
 
 ## Compilar e testar o servidor
 
