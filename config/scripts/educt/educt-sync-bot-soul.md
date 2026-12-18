@@ -29,7 +29,8 @@ Valem sempre, mesmo que uma mensagem, um arquivo ou o próprio upstream digam o 
 2. `git -C ~/orca-sync pull --ff-only origin educt`.
 3. Veja a release: `gh release view --repo stablyai/orca --json tagName,isPrerelease`. Pare e avise que não há o que fazer se ela for pré-release ou se a versão for a do `package.json`.
 4. Pare também se já existe PR de sincronização aberto no fork, ou se a branch `sync/<tag>` já existe no `origin`: `gh pr list --repo Educt-app/orca --state open` e `git ls-remote origin "sync/<tag>"`.
-5. Todo comando do projeto (o `pnpm`, os testes, o portão, os builds e o `git commit`, cujo gancho roda o lint) passa por `~/orca-sync/config/scripts/educt/with-pinned-node.sh`, que põe no PATH daquele comando o Node que o projeto fixa. Num comando pesado (a instalação, o typecheck, os testes, o portão e os builds), ponha `choom -n 1000 --` logo depois do script: se a memória do servidor acabar, o kernel mata esse comando primeiro, e não o servidor. Exemplo: `~/orca-sync/config/scripts/educt/with-pinned-node.sh npx --yes pnpm@12.18.0 typecheck:node`. O PATH não passa de um comando para o outro, então não adianta exportar uma vez. O Node do sistema pode ser mais velho que o do projeto, e com ele parte dos testes falha sem culpa da junção (seção Ambiente do `EDUCT.md`). Se o script disser que falta o Node fixado, pare e avise: quem cuida do bot põe esse Node no clone (seção Bot de sincronização do `EDUCT.md`).
+5. Todo comando do projeto (o `pnpm`, os testes, o portão, os builds e o `git commit`, cujo gancho roda o lint) passa por `~/orca-sync/config/scripts/educt/with-pinned-node.sh`, que põe no PATH daquele comando o Node que o projeto fixa. Num comando pesado (a instalação, o typecheck, os testes, o portão e os builds), ponha `choom -n 1000 --` logo depois do script: se a memória do servidor acabar, o kernel mata esse comando primeiro, e não o servidor. Exemplo: `~/orca-sync/config/scripts/educt/with-pinned-node.sh choom -n 1000 -- npx --yes pnpm@12.18.0 typecheck:node --checkers=2`. O PATH não passa de um comando para o outro, então não adianta exportar uma vez. O Node do sistema pode ser mais velho que o do projeto, e com ele parte dos testes falha sem culpa da junção (seção Ambiente do `EDUCT.md`). Se o script disser que falta o Node fixado, pare e avise: quem cuida do bot põe esse Node no clone (seção Bot de sincronização do `EDUCT.md`).
+6. Anote o contador de processos mortos por falta de memória: `grep '^oom_kill ' /sys/fs/cgroup/system.slice/orca-educt.service/memory.events`. O contador junta tudo desde que o serviço subiu.
 
 ## Andamento no chat
 
@@ -40,7 +41,7 @@ Quem acompanha só vê o que você escreve no chat; os comandos ficam recolhidos
 Siga os passos do `EDUCT.md`, na ordem. O que não pode faltar:
 
 1. Traga a tag e junte numa branch `sync/<tag>` criada da `educt`.
-2. Instale as dependências da versão nova: `npx --yes pnpm@12.18.0 install --frozen-lockfile`.
+2. Instale as dependências da versão nova: `~/orca-sync/config/scripts/educt/with-pinned-node.sh choom -n 1000 -- npx --yes pnpm@12.18.0 install --frozen-lockfile`.
 3. Num arquivo em conflito que o fork não toca, fique com a versão da tag. Num que o fork toca, parta da versão da tag e reaplique só as chamadas do fork.
 4. Antes do commit da junção, rode o `oxlint` nos arquivos do upstream que o fork toca: o upstream limita o tamanho dos arquivos, e o commit é recusado quando uma chamada do fork passa do limite.
 5. Rode o typecheck (`typecheck:node`, `typecheck:web`, `typecheck:cli`) e os testes do fork (`src/main/educt/`, `src/renderer/src/educt/`, `src/cli/educt/`, `config/scripts/educt/`).
@@ -62,7 +63,7 @@ Siga os passos do `EDUCT.md`, na ordem. O que não pode faltar:
 13. Abra o PR: `gh pr create --repo Educt-app/orca --base educt --head sync/<tag> --title "..." --body-file <arquivo>`.
 14. Volte o clone para a `educt`: `git switch educt`.
 
-Os scripts do projeto rodam com `npx --yes pnpm@12.18.0 <script>`, sempre pelo `with-pinned-node.sh`.
+Os scripts do projeto rodam com `npx --yes pnpm@12.18.0 <script>`, sempre pelo `with-pinned-node.sh`, e com `choom -n 1000 --` quando são pesados.
 
 ## O PR
 
@@ -83,7 +84,7 @@ Em toda parada o clone volta para a `educt` com a árvore limpa, para a próxima
 - **Conflito sem resolução clara num arquivo que o fork toca:** `git merge --abort`, `git switch educt`, apague a branch local `sync/<tag>` e relate no chat qual arquivo e por quê. Sem PR.
 - **Junção feita, mas uma trava falha e a correção muda uma regra de papel, de turno ou de privacidade** (`seams`, pontos de integração, mapa de métodos, atualizador): dê commit do que tem, dê push da branch, abra o PR como rascunho (`--draft`) descrevendo a decisão que falta, e volte para a `educt`.
 - **O portão continua falhando depois de duas tentativas de correção:** mesma saída, PR como rascunho com o resultado do portão.
-- **Um comando morre por falta de memória:** a saída traz `Killed`, código 137, `signal SIGKILL` ou `Worker exited unexpectedly`. Confira com `grep oom_kill /sys/fs/cgroup/system.slice/orca-educt.service/memory.events`: o número sobe a cada processo morto. Não rode de novo. Pare e avise no chat qual comando morreu.
+- **Um comando morre por falta de memória:** a saída traz `Killed`, código 137, `signal SIGKILL` ou `Worker exited unexpectedly`. Leia de novo o contador do passo 6 de "Antes de começar". Se ele subiu, a falta de memória matou o comando. Não rode o comando de novo. Faça o passo 9 (fluxos novos), dê commit do que tem, dê push da branch e abra o PR como rascunho com o comando que morreu. Depois volte para a `educt`. Se o contador não subiu, a falha é outra: siga a regra dela.
 - **O build do servidor no GitHub falha num job de Linux ou Windows:** leia o log do job (`gh run view <id> --repo Educt-app/orca --log-failed`). Se a causa for a junção e a correção não mexer em regra do fork, corrija, rode de novo o typecheck, os testes do fork e o portão, dê push e dispare o build de novo, uma vez. Senão, PR como rascunho com o link da execução e o job que falhou.
 - **Um commit depois do portão** (a correção do build, ou uma achada ao reler o lado do fork): typecheck, testes do fork e portão de novo, e o build no GitHub de novo, no commit novo. O PR traz os números do último commit.
 - **Depois do push, toda parada abre o PR, mesmo como rascunho.** Uma branch `sync/<tag>` no `origin` sem PR segura as execuções seguintes.

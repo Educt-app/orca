@@ -407,7 +407,7 @@ O servidor do InstaBox roda como o serviço `orca-educt` do systemd, com o usuá
 - Onde está: `/etc/systemd/system/orca-educt.service.d/oom-policy.conf` (`OOMPolicy` e `OOMScoreAdjust`) e `systemctl set-property orca-educt MemoryMax=7G MemorySwapMax=3G` (vale na hora). O `OOMScoreAdjust` vale para o serviço iniciado depois. Num serviço que já roda, aplique em cada processo com `sudo choom -p <pid> -n -500`, lendo os pids em `/sys/fs/cgroup/system.slice/orca-educt.service/cgroup.procs`.
 - `LogRateLimitIntervalSec=0`, pela auditoria (seção Auditoria).
 - Em 18/12/2026, o bot de sync rodou o typecheck e um build ao mesmo tempo no servidor. O pico foi de 7,4 GB de memória e 3,9 GB de swap. O kernel matou o typecheck, e o systemd derrubou o serviço. A proteção acima foi aplicada no mesmo dia, sem reiniciar o serviço.
-- O upstream reserva até 7 GB por projeto no typecheck. Neste servidor, um typecheck sozinho ainda pode morrer por falta de memória: o bot para e avisa, e o servidor segue.
+- O upstream reserva até 7 GB por projeto no typecheck, e o portão (`check:changed`) roda até 3 checagens juntas, typecheck e testes inclusive. Neste servidor, o typecheck ou o portão ainda podem morrer por falta de memória. Nesse caso, o bot abre o PR como rascunho com o comando que morreu, e o servidor segue. O portão com `--maxWorkers=1` não foi medido neste servidor.
 
 ## Compilar e testar o servidor
 
