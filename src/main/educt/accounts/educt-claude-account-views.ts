@@ -89,20 +89,60 @@ function ownUsage(rateLimits: unknown, own: string | null, ownSelected: boolean)
   }
 }
 
+/** Account ids by provider, as `own`'s person may see them: their own Claude account alone, and no
+ *  provider's other accounts. */
+function ownAccountIds(byProvider: unknown, own: string | null): unknown {
+  const lists = fieldsOf(byProvider)
+  const claude = Array.isArray(lists.claude) ? lists.claude : []
+  return {
+    ...Object.fromEntries(Object.keys(lists).map((provider) => [provider, []])),
+    ...('claude' in lists
+      ? { claude: claude.filter((accountId) => own !== null && accountId === own) }
+      : {})
+  }
+}
+
 /** The host's automatic switching (v1.4.313's `switching`): the person's own Claude account among
  *  the paused ones, and no one else's. */
 function ownSwitching(switching: unknown, own: string | null): unknown {
   const fields = fieldsOf(switching)
-  if (!('pausedAccounts' in fields)) {
-    return switching
+  return 'pausedAccounts' in fields
+    ? { ...fields, pausedAccounts: ownAccountIds(fields.pausedAccounts, own) }
+    : switching
+}
+
+/** Each agent's environment with its variables' names only. */
+function namesOnly(agentEnv: unknown): unknown {
+  return Object.fromEntries(
+    Object.entries(fieldsOf(agentEnv)).map(([agent, env]) => [
+      agent,
+      Object.fromEntries(Object.keys(fieldsOf(env)).map((name) => [name, '']))
+    ])
+  )
+}
+
+/** The host's settings (settings.get, settings.getAgentLaunch) as `user` may see them: their own
+ *  Claude account alone in the account order and paused accounts, and no MiniMax account. A reader,
+ *  who launches no agent, gets the agents' environment variables without their values. */
+export function eductSettingsFor(user: EductUser | null | undefined, answer: unknown): unknown {
+  if (!user || user.role === 'admin' || typeof answer !== 'object' || answer === null) {
+    return answer
   }
-  const paused = fieldsOf(fields.pausedAccounts)
-  const claude = Array.isArray(paused.claude) ? paused.claude : []
+  const fields = fieldsOf(answer)
+  const settings = fieldsOf(fields.settings)
+  const own = eductLiveClaudeAccountOf(user.id)
+  const accountLists = (['pausedAccounts', 'providerAccountOrder'] as const).filter(
+    (key) => key in settings
+  )
   return {
     ...fields,
-    pausedAccounts: {
-      ...Object.fromEntries(Object.keys(paused).map((provider) => [provider, []])),
-      claude: claude.filter((accountId) => own !== null && accountId === own)
+    settings: {
+      ...settings,
+      ...Object.fromEntries(accountLists.map((key) => [key, ownAccountIds(settings[key], own)])),
+      ...('minimaxGroupId' in settings ? { minimaxGroupId: '' } : {}),
+      ...(user.role === 'reader' && 'agentDefaultEnv' in settings
+        ? { agentDefaultEnv: namesOnly(settings.agentDefaultEnv) }
+        : {})
     }
   }
 }

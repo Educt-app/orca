@@ -56,6 +56,39 @@ it("answers accounts.list with only a member's own Claude account, and everythin
   expect(listed(devices.adm)).toBe(SNAPSHOT)
 })
 
+it("answers the host's settings with only a member's own account, and a reader without env values", async () => {
+  const { devices } = await eductRolesServer(dir)
+  const answer = {
+    settings: {
+      nativeChatAutoName: true,
+      pausedAccounts: { claude: ['acc-ana', 'acc-bia'], codex: ['codex-1'] },
+      providerAccountOrder: { claude: ['acc-bia', 'acc-ana'], codex: ['codex-1'] },
+      minimaxGroupId: '1234567890',
+      agentDefaultEnv: { claude: { ANTHROPIC_API_KEY: 'sk-ant-x' } }
+    }
+  }
+  const read = (method: string, deviceId: string) =>
+    eductAfterResult(
+      { method: { name: method }, params: null },
+      { pairedDeviceId: deviceId },
+      answer
+    )
+  // A member launches agents, so she keeps their environment.
+  expect(read('settings.get', devices.ana)).toEqual({
+    settings: {
+      nativeChatAutoName: true,
+      pausedAccounts: { claude: ['acc-ana'], codex: [] },
+      providerAccountOrder: { claude: ['acc-ana'], codex: [] },
+      minimaxGroupId: '',
+      agentDefaultEnv: { claude: { ANTHROPIC_API_KEY: 'sk-ant-x' } }
+    }
+  })
+  expect(read('settings.getAgentLaunch', devices.rui)).toMatchObject({
+    settings: { minimaxGroupId: '', agentDefaultEnv: { claude: { ANTHROPIC_API_KEY: '' } } }
+  })
+  expect(read('settings.get', devices.adm)).toBe(answer)
+})
+
 it('lets a member sign in and remove only their own Claude account, and pick no host account', async () => {
   const { as } = await eductRolesServer(dir)
   const refusal = (method: string, params: unknown) =>
