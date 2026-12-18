@@ -32,18 +32,21 @@ export function eductMemoryPersonOf({ caller }: { caller?: RpcCallerIdentity }):
 }
 
 /** Upstream's history row for what turn `turnId` changed in MEMORY.md (none for no change), with
- *  the person who asked for the turn. Upstream writes `{ kind: 'chat', sessionId, source }` itself. */
+ *  the person who asked for the turn. Upstream writes `{ kind: 'chat', sessionId, source }` itself.
+ *  `writer` is the chat upstream credits with the change ('' for none, or another chat's): the turn's
+ *  person is named only when the writer is the turn's own chat. */
 export async function eductNotedTurn(
   record: Pick<BotMemoryRecord, 'noted'>,
   botId: string,
   sessionId: string,
   turnId: string,
   source: string | null,
-  change: BotMemoryChange | null
+  change: BotMemoryChange | null,
+  writer: string = sessionId
 ): Promise<void> {
   if (change) {
-    const person = await eductTurnMemoryPerson(sessionId, turnId)
-    record.noted(botId, { kind: 'chat', sessionId, source, ...person }, change)
+    const person = writer === sessionId ? await eductTurnMemoryPerson(sessionId, turnId) : {}
+    record.noted(botId, { kind: 'chat', sessionId: writer, source, ...person }, change)
   }
 }
 

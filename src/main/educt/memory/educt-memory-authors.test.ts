@@ -117,6 +117,24 @@ function botMemory() {
         observedAt: 1,
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'remember' }] }
       })
+      // The turn's own edit of MEMORY.md: since v1.4.313 upstream credits a chat's turn with a
+      // memory change only when the turn shows the edit.
+      journal.push({
+        itemId: `i${journal.length}`,
+        revision: 1,
+        sequence: journal.length + 1,
+        observedAt: 1,
+        body: {
+          kind: 'diff',
+          path: MEMORY,
+          patch: {
+            head: '--- MEMORY.md\n+++ MEMORY.md\n',
+            byteLength: 28,
+            digest: 'd',
+            truncated: false
+          }
+        }
+      })
       context.turnEnded?.('chat', turnId, async () => ({ items: journal, openerIds: new Map() }))
       await record.after('b1', async () => undefined)
     }

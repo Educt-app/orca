@@ -17,6 +17,7 @@ import { failedProviderChildStart } from '../host/structured-agent-session-provi
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 
 /** A failed start applies only to the queued message that requested it. */
+export type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 export async function startThatFailedWhileQueued(
   session: StructuredAgentSessionHostSession,
   oldest: AgentJournalSubmission

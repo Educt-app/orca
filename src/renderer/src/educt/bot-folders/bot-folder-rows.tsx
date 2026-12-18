@@ -40,8 +40,11 @@ export type EductFolderableEntry = { id: string } & (
   | { kind: 'group'; group: Owner }
 )
 
+// No `kind`: upstream's list takes rows of kind 'bot' or 'group' (or none), so a header says what it
+// is by `eductFolder`.
 export type EductFolderHeaderRow = {
-  kind: 'educt-folder'
+  kind?: undefined
+  eductFolder: true
   id: string
   hostId: ExecutionHostId
   folder: EductBotFolder
@@ -75,7 +78,7 @@ export function eductFolderRows<E extends EductFolderableEntry>(
     for (const folder of [...folders].sort((a, b) => byName.compare(a.name, b.name))) {
       const id = `educt-folder:${hostId}/${folder.id}`
       const block = {
-        header: { kind: 'educt-folder' as const, id, hostId, folder, count: 0, open: true },
+        header: { eductFolder: true as const, id, hostId, folder, count: 0, open: true },
         entries: []
       }
       blocks.push(block)
@@ -113,9 +116,9 @@ export function useEductBotFolderRows<E extends EductFolderableEntry>(
 ): {
   rootEntries: E[]
   rows: (E | EductFolderHeaderRow)[]
-  render: (
-    draw: (entry: E, index: number) => ReactNode
-  ) => (row: E | EductFolderHeaderRow) => ReactNode
+  render: <Rest extends unknown[]>(
+    draw: (entry: E, index: number, ...rest: Rest) => ReactNode
+  ) => (row: E | EductFolderHeaderRow, listIndex: number, ...rest: Rest) => ReactNode
 } {
   const hostIds = [...new Set(entries.map((entry) => ownerOf(entry).hostId))]
   const { hosts, collapsed } = useEductHostFolders(hostIds)
@@ -127,15 +130,20 @@ export function useEductBotFolderRows<E extends EductFolderableEntry>(
     revealId
   )
   const rootIndex = new Map(rootEntries.map((entry, index) => [entry.id, index]))
+  // What the list passes after the index (its loading placeholder, the preview's ref) goes on to the entry.
   const render =
-    (draw: (entry: E, index: number) => ReactNode) =>
-    (row: E | EductFolderHeaderRow): ReactNode => {
-      if (row.kind === 'educt-folder') {
+    <Rest extends unknown[]>(draw: (entry: E, index: number, ...rest: Rest) => ReactNode) =>
+    (row: E | EductFolderHeaderRow, _listIndex: number, ...rest: Rest): ReactNode => {
+      if ('eductFolder' in row) {
         return <EductFolderHeader row={row} />
       }
       const index = rootIndex.get(row.id)
       // An entry in a folder sits under its header and keeps its place: it doesn't drag.
-      return index === undefined ? <div className="pl-3">{draw(row, -1)}</div> : draw(row, index)
+      return index === undefined ? (
+        <div className="pl-3">{draw(row, -1, ...rest)}</div>
+      ) : (
+        draw(row, index, ...rest)
+      )
     }
   return { rootEntries, rows, render }
 }
@@ -158,7 +166,7 @@ export function useEductDrawnEntries<E extends EductFolderableEntry>(
   return useMemo(
     () =>
       eductFolderRows(entries, hosts, (key) => collapsed.has(key)).rows.filter(
-        (row): row is E => row.kind !== 'educt-folder'
+        (row): row is E => !('eductFolder' in row)
       ),
     [entries, hosts, collapsed]
   )

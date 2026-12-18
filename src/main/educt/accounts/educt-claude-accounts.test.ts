@@ -128,6 +128,30 @@ it('shows a member their own Claude account and its usage alone, and an admin ev
   expect(eductOwnClaudeSelected(ANA, { type: 'snapshot', snapshot: anaSelected })).toBe(true)
   expect(eductOwnClaudeSelected(ANA, delta)).toBeUndefined()
   expect(eductAccountsFor(ADM, snapshot)).toBe(snapshot)
+  // v1.4.313's automatic switching state names the paused accounts: a member sees only her own.
+  const switching = {
+    automaticAccountSwitching: true,
+    pausedAccounts: { claude: ['acc-ana', 'acc-bia'], codex: ['codex-1'] }
+  }
+  const mine = {
+    automaticAccountSwitching: true,
+    pausedAccounts: { claude: ['acc-ana'], codex: [] }
+  }
+  expect(eductAccountsFor(ANA, { type: 'switching', switching })).toEqual({
+    type: 'switching',
+    switching: mine
+  })
+  expect(eductAccountsFor(ANA, { type: 'switching', switching: null })).toEqual({
+    type: 'switching',
+    switching: null
+  })
+  expect(eductAccountsFor(ANA, { type: 'ready', snapshot: {}, switching })).toMatchObject({
+    switching: mine
+  })
+  expect(eductAccountsFor(ADM, { type: 'switching', switching })).toEqual({
+    type: 'switching',
+    switching
+  })
   expect(eductAccountsFor(undefined, snapshot)).toBe(snapshot)
 })
 

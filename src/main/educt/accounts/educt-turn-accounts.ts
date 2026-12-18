@@ -7,6 +7,7 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalBotMessageFields } from '../../../shared/agent-session/journal/agent-journal-bot-message-fields'
+import type { StructuredAgentSessionDeliveryLoopDeps } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-delivery-loop-deps'
 import type { ClaudeAccountRecipe } from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   agentSessionAccountHome,
@@ -140,6 +141,30 @@ export async function eductHandingOverWith<T>(
 ): Promise<T> {
   await eductHandingOver(sessionId, submission)
   return passed
+}
+
+/** `deps.switchForSubmission` once the fork knows whose `submission` this is; for the delivery loop,
+ *  whose file is at upstream's line limit: the call replaces a line upstream already has. */
+export async function eductSwitchForSubmission(
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'switchForSubmission'>,
+  sessionId: string,
+  submission: AgentJournalSubmission
+): Promise<'ready' | 'stop' | 'continue' | undefined> {
+  await eductHandingOver(sessionId, submission)
+  return deps.switchForSubmission?.(sessionId, submission)
+}
+
+/** Whether the delivery loop must retire the chat's child before handing `next` over: it waited, or
+ *  the child runs on another account than `next`'s asker's. Reads the asker first; the account
+ *  check isn't asked when it waited. */
+export async function eductChildMoved(
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'childOnOtherAccount'>,
+  sessionId: string,
+  next: AgentJournalSubmission,
+  waited: boolean
+): Promise<boolean> {
+  await eductHandingOver(sessionId, next)
+  return waited || (await deps.childOnOtherAccount?.(sessionId)) === true
 }
 
 /** The Claude account the next turn of `sessionId` starts on; undefined leaves it to upstream. */

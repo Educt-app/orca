@@ -57,7 +57,7 @@ describe("Educt folders' rows in the Bots section", () => {
       `${LOCAL}/b3`
     ])
     expect(ids(rootEntries)).toEqual([`${SERVER}/b2`, `${SERVER}/b9`, `${LOCAL}/b3`])
-    expect(rows[0]).toMatchObject({ kind: 'educt-folder', count: 1, open: true })
+    expect(rows[0]).toMatchObject({ eductFolder: true, count: 1, open: true })
   })
 
   it('hides the entries of a folded folder, unless one of them must be revealed', () => {
