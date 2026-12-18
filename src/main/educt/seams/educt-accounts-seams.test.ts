@@ -56,6 +56,31 @@ it("answers accounts.list with only a member's own Claude account, and everythin
   expect(listed(devices.adm)).toBe(SNAPSHOT)
 })
 
+it("answers settings.get with only a member's own Claude account among the host's accounts", async () => {
+  const { devices } = await eductRolesServer(dir)
+  const answer = {
+    settings: {
+      nativeChatAutoName: true,
+      pausedAccounts: { claude: ['acc-ana', 'acc-bia'], codex: ['codex-1'] },
+      providerAccountOrder: { claude: ['acc-bia', 'acc-ana'], codex: ['codex-1'] }
+    }
+  }
+  const read = (deviceId: string) =>
+    eductAfterResult(
+      { method: { name: 'settings.get' }, params: null },
+      { pairedDeviceId: deviceId },
+      answer
+    )
+  expect(read(devices.ana)).toEqual({
+    settings: {
+      nativeChatAutoName: true,
+      pausedAccounts: { claude: ['acc-ana'], codex: [] },
+      providerAccountOrder: { claude: ['acc-ana'], codex: [] }
+    }
+  })
+  expect(read(devices.adm)).toBe(answer)
+})
+
 it('lets a member sign in and remove only their own Claude account, and pick no host account', async () => {
   const { as } = await eductRolesServer(dir)
   const refusal = (method: string, params: unknown) =>
