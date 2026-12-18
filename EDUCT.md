@@ -396,6 +396,19 @@ Sem filtro, mostra as 50 ações mais novas, da mais antiga para a mais nova, na
 - Instalar: `npx --yes pnpm@12.18.0 install --frozen-lockfile` e `npx --yes pnpm@12.18.0 -C mobile install --frozen-lockfile`.
 - As regras de código do upstream valem aqui: `AGENTS.md`, `.github/CONTRIBUTING.md` e `docs/development.md`.
 
+## Serviço do servidor compartilhado
+
+O servidor do InstaBox roda como o serviço `orca-educt` do systemd, com o usuário `orca`. Os agentes e os bots rodam dentro do serviço, e os builds e testes que eles disparam também.
+
+- `OOMPolicy=continue`: quando o kernel mata um processo do serviço por falta de memória, o systemd não derruba o serviço inteiro. Sem isso, um build morto derrubava todos os chats. Se o processo morto for o principal, o `Restart=on-failure` sobe o serviço de novo.
+- `OOMScoreAdjust=-500`: o servidor, e o que ele inicia, fica entre os últimos que o kernel escolhe para matar. Os processos filhos herdam esse valor.
+- O bot de sync põe `choom -n 1000 --` na frente dos comandos pesados (seção Bot de sincronização). Com isso, o build ou o typecheck é o primeiro escolhido. Um comando pesado sem `choom` disputa com os outros processos do serviço pelo tamanho.
+- Teto de memória: `MemoryMax=7G` e `MemorySwapMax=3G`, numa máquina de 8 GB com 4 GB de swap. Com o teto, a falta de memória acontece dentro do serviço, e o kernel não mata processos de fora dele. Não há `MemoryHigh`: ele deixaria lento o serviço inteiro, e não só o build.
+- Onde está: `/etc/systemd/system/orca-educt.service.d/oom-policy.conf` (`OOMPolicy` e `OOMScoreAdjust`) e `systemctl set-property orca-educt MemoryMax=7G MemorySwapMax=3G` (vale na hora). O `OOMScoreAdjust` vale para o serviço iniciado depois. Num serviço que já roda, aplique em cada processo com `sudo choom -p <pid> -n -500`, lendo os pids em `/sys/fs/cgroup/system.slice/orca-educt.service/cgroup.procs`.
+- `LogRateLimitIntervalSec=0`, pela auditoria (seção Auditoria).
+- Em 18/12/2026, o bot de sync rodou o typecheck e um build ao mesmo tempo no servidor. O pico foi de 7,4 GB de memória e 3,9 GB de swap. O kernel matou o typecheck, e o systemd derrubou o serviço. A proteção acima foi aplicada no mesmo dia, sem reiniciar o serviço.
+- O upstream reserva até 7 GB por projeto no typecheck, e o portão (`check:changed`) roda até 3 checagens juntas, typecheck e testes inclusive. Neste servidor, o typecheck ou o portão ainda podem morrer por falta de memória. Nesse caso, o bot abre o PR como rascunho com o comando que morreu, e o servidor segue. O portão com `--maxWorkers=1` não foi medido neste servidor.
+
 ## Compilar e testar o servidor
 
 1. `npx --yes pnpm@12.18.0 build:mobile-web`
