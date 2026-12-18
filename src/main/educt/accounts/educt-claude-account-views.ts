@@ -89,6 +89,24 @@ function ownUsage(rateLimits: unknown, own: string | null, ownSelected: boolean)
   }
 }
 
+/** The host's automatic switching (v1.4.313's `switching`): the person's own Claude account among
+ *  the paused ones, and no one else's. */
+function ownSwitching(switching: unknown, own: string | null): unknown {
+  const fields = fieldsOf(switching)
+  if (!('pausedAccounts' in fields)) {
+    return switching
+  }
+  const paused = fieldsOf(fields.pausedAccounts)
+  const claude = Array.isArray(paused.claude) ? paused.claude : []
+  return {
+    ...fields,
+    pausedAccounts: {
+      ...Object.fromEntries(Object.keys(paused).map((provider) => [provider, []])),
+      claude: claude.filter((accountId) => own !== null && accountId === own)
+    }
+  }
+}
+
 /** An answer carrying account states (a snapshot, a stream event, a sign-in status, a removal), as
  *  `user` may see it: their own Claude account and its usage only, no one else's logins. */
 export function eductAccountsFor(
@@ -126,7 +144,8 @@ export function eductAccountsFor(
     ...('rateLimits' in fields
       ? { rateLimits: ownUsage(fields.rateLimits, own, ownSelected) }
       : {}),
-    ...('snapshot' in fields ? { snapshot: eductAccountsFor(user, fields.snapshot) } : {})
+    ...('snapshot' in fields ? { snapshot: eductAccountsFor(user, fields.snapshot) } : {}),
+    ...('switching' in fields ? { switching: ownSwitching(fields.switching, own) } : {})
   }
 }
 
