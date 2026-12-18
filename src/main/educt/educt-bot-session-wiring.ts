@@ -4,6 +4,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { botOfSession } from '../bots/bot-session-tabs'
+import { setEductBackgroundRuns } from './accounts/educt-background-runs'
 import { setEductAuditBots } from './audit/educt-audit'
 import { eductAuditTurn } from './audit/educt-audit-turns'
 import { eductWithAuthorLine } from './users/educt-author'
@@ -55,4 +56,13 @@ export function eductAfterTurnEnded<Rest extends unknown[]>(
     ended(sessionId, turnId, ...rest)
     eductAuditTurn(sessionId, turnId)
   }
+}
+
+/** Upstream's read-only check, which also tells each turn's account choice that a look or a tidy-up
+ *  is a bot's background run: Orca opens it with no person, so it runs on the server's account. */
+export function eductBackgroundRuns<Mode>(
+  readOnlySession: (sessionId: string) => Mode | null
+): (sessionId: string) => Mode | null {
+  setEductBackgroundRuns((sessionId) => readOnlySession(sessionId) !== null)
+  return readOnlySession
 }

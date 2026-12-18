@@ -318,12 +318,13 @@ export function botStructuredSessionWiring(
       })
     },
     // A look reads through its allow-list; a tidy-up only replies, its new memory in its reply.
-    readOnlySession: (sessionId) =>
+    readOnlySession: educt.eductBackgroundRuns((sessionId) =>
       deps.lookAround.botOfLook(sessionId) !== null
         ? 'look-around'
         : deps.lookAround.botOfTidyUp(sessionId) !== null
           ? 'reply-only'
-          : null,
+          : null
+    ),
     quietTurnEnd: (sessionId, outcome, usageLimited) =>
       deps.lookAround.lookTurnIsQuiet(sessionId, outcome, usageLimited === true),
     isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
