@@ -21,14 +21,15 @@ import {
   setMcpAppModelContext
 } from '../../native-chat/mcp-apps/mcp-app-model-context'
 
-const journal = vi.hoisted(() => ({ rows: new Map<string, unknown>() }))
+const journal = vi.hoisted(() => ({ rows: new Map<string, unknown>(), endedTurns: 0 }))
 vi.mock(
   '../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   async (original) => ({
     ...(await original<object>()),
     getStructuredAgentSessionHost: () => ({
       journalReads: async () => ({
-        itemDetail: async (id: string) => journal.rows.get(id) ?? null
+        itemDetail: async (id: string) => journal.rows.get(id) ?? null,
+        endedTurnCount: async () => journal.endedTurns
       })
     })
   })
@@ -126,6 +127,7 @@ afterEach(() => {
   resetEductTurnAccounts()
   resetEductAudit()
   journal.rows.clear()
+  journal.endedTurns = 0
   vi.restoreAllMocks()
   removeTreeSync(dir)
 })
@@ -280,21 +282,27 @@ it("runs Orca's own turn to a bot on the chat's person, and a new bot's first on
   expect(eductTurnAccount('chat')).toBe('missing')
 })
 
-it("runs a bot's look around or tidy-up on the server's account, and a person's message in it on hers", async () => {
+it("runs a bot's look around or tidy-up opening on the server's account, and its continue on the chat's asker", async () => {
   setEductBackgroundRuns((sessionId) => sessionId === 'look')
-  // Orca opens it with no person: its first turn, and its continue even after a restart.
+  // Orca opens it with no person, before any of its turns ended.
   await eductHandingOver('look', sent('look-1', {}))
   expect(eductTurnAccount('look')).toBeUndefined()
-  resetEductTurnAccounts()
+  // Its continue goes on for the chat's asker, as in any chat: the server's, then a person's.
+  journal.endedTurns = 1
   await eductHandingOver('look', sent('look-continue', {}))
   expect(eductTurnAccount('look')).toBeUndefined()
-  // A person who writes in it runs on her own account, and one with none is refused.
   await eductHandingOver('look', sent('look-ana', typedBy('ana')))
+  expect(eductTurnAccount('look')).toEqual({ accountId: 'acc-ana' })
+  await eductHandingOver('look', sent('look-continue-2', {}))
   expect(eductTurnAccount('look')).toEqual({ accountId: 'acc-ana' })
   await eductHandingOver('look', sent('look-adm', typedBy('adm')))
   expect(eductTurnAccount('look')).toBe('missing')
-  // Any other chat's continue still doesn't run after a restart.
+  // After a restart no one knows whose turn a continue goes on: it doesn't run, there either.
   resetEductTurnAccounts()
+  await eductHandingOver('look', sent('look-continue-3', {}))
+  expect(eductTurnAccount('look')).toBe('missing')
+  // Any other chat's message the host wrote has no person, even before a turn ended.
+  journal.endedTurns = 0
   await eductHandingOver('chat', sent('continue', {}))
   expect(eductTurnAccount('chat')).toBe('missing')
 })
