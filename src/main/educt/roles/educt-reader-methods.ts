@@ -11,7 +11,7 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
     'accountUsage agents commands continuationContext conversationOutline currentRequests earlierOperations find handoffStatus history item mcpAppDocument modelCatalog options readVisual readVisualImage sendRecorded subscribe subscribeAvailability subscribeStatus subscribeTurnCompletions unsubscribe',
   agentSessionAttachment: 'read readTextChunk',
   aiVault: 'listSessions resolveSessionTitles searchSessions searchStatus',
-  artifacts: 'getPublishedLink list',
+  artifacts: 'getPublishedLink list mobileAvailability mobileList',
   automation: 'list show',
   bitbucket: 'status',
   bots: 'access.list activity avatar.read chatTree chats chats.search educt.me folders.list composio.app composio.apps composio.connections composio.eventsStatus composio.key composio.status googleSetup.read groups.list groups.read groups.turnRows import.sources items.list items.owner.list items.owner.show items.owner.status items.show list memory.history roster share.status share.view tidyUp.get tools.context tools.details tools.list tools.problems work.list',
@@ -33,7 +33,7 @@ const READS_BY_NAMESPACE: Readonly<Record<string, string>> = {
   layout: 'getRemoteSnapshots subscribe unsubscribe',
   linear:
     'getCustomView getIssue getProject listCustomViewIssues listCustomViewProjects listCustomViews listIssues listProjectIssues listProjects listTeams resolveCurrentIssue searchIssues status',
-  linkPreview: 'get',
+  linkPreview: 'get image',
   managedRuntime: 'subscribe',
   managedServer: 'status',
   markdown: 'readTab',

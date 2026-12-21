@@ -9,6 +9,7 @@ import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
+import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
@@ -64,7 +65,8 @@ export function botStructuredSessionWiring(
     store: () => {
       getBots?: () => readonly Bot[]
       getRepos: () => readonly Repo[]
-      getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+      getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
+        NewChatPermissionSettings
     } & BotProjectRuntimeEnvStore
     /** First-run setup's end, each bot's MEMORY.md, and owner Home Chat composer-switch default sync. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome'>
@@ -106,6 +108,7 @@ export function botStructuredSessionWiring(
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
     | 'resolveDefaultTargetSelection'
+    | 'configuredPermissionMode'
     | 'turnContext'
     | 'readOnlySession'
     | 'quietTurnEnd'
@@ -116,14 +119,12 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
-  const readOnlySession = educt.eductBackgroundRuns(
-    (id: string): 'look-around' | 'reply-only' | null =>
-      deps.lookAround.botOfLook(id) !== null
-        ? 'look-around'
-        : deps.lookAround.botOfTidyUp(id) !== null
-          ? 'reply-only'
-          : null
-  )
+  const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
+    deps.lookAround.botOfLook(id) !== null
+      ? 'look-around'
+      : deps.lookAround.botOfTidyUp(id) !== null
+        ? 'reply-only'
+        : null
   const ownSkills = createBotOwnSkillsTurnSync({
     botById,
     botOfRecord,
@@ -178,7 +179,7 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId) ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -298,28 +299,28 @@ export function botStructuredSessionWiring(
         return NO_LINKED_SKILLS
       }
     },
-    turnContext: {
+    // Educt fork: the author's line on each message, and the audit's view of each turn's end.
+    turnContext: educt.eductTurnContext({
       ...turnContext,
-      mentions: educt.eductBotMentions(mentions),
+      mentions,
       handedOver: (sessionId, message) => {
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)
       },
-      turnEnded: educt.eductAfterTurnEnded(
-        (sessionId, turnId, readItems, writeNote, ended, recordKeys) => {
-          deps.work.turnEnded(sessionId)
-          deps.requestTurnEnded?.(sessionId, turnId, ended)
-          turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote, ended, recordKeys)
-        }
-      ),
-      turnReplied: educt.eductAfterTurnReplied((sessionId, turnId, readItems) => {
+      turnEnded: (sessionId, turnId, readItems, writeNote, ended, recordKeys) => {
+        deps.work.turnEnded(sessionId)
+        deps.requestTurnEnded?.(sessionId, turnId, ended)
+        turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote, ended, recordKeys)
+      },
+      turnReplied: (sessionId, turnId, readItems) => {
         ownSkills.turnReplied(sessionId)
         turnContext.turnReplied?.(sessionId, turnId, readItems)
         deps.turnReplied(sessionId, turnId)
-      }),
+      },
       dispose: ownSkills.dispose
-    },
-    readOnlySession,
+    }),
+    // Educt fork: a look or a tidy-up is a bot's background run (educt-background-runs.ts).
+    readOnlySession: educt.eductBackgroundRuns(readOnlySession),
     quietTurnEnd: (id, outcome, usageLimited) =>
       deps.lookAround.lookTurnIsQuiet(id, outcome, usageLimited === true),
     isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null

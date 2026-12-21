@@ -4,6 +4,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { botOfSession } from '../bots/bot-session-tabs'
+import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { setEductBackgroundRuns } from './accounts/educt-background-runs'
 import { setEductAuditBots } from './audit/educt-audit'
 import { eductAuditTurn } from './audit/educt-audit-turns'
@@ -65,4 +66,17 @@ export function eductBackgroundRuns<Mode>(
 ): (sessionId: string) => Mode | null {
   setEductBackgroundRuns((sessionId) => readOnlySession(sessionId) !== null)
   return readOnlySession
+}
+
+type TurnContext = NonNullable<StructuredAgentSessionRuntimeDeps['turnContext']>
+
+/** The bots' turn context with the author's line on each message and the audit reading each turn
+ *  that ends or replies. Wrapping the finished context keeps upstream's own lines as they are. */
+export function eductTurnContext<Context extends TurnContext>(context: Context): Context {
+  return {
+    ...context,
+    ...(context.mentions ? { mentions: eductBotMentions(context.mentions) } : {}),
+    ...(context.turnEnded ? { turnEnded: eductAfterTurnEnded(context.turnEnded) } : {}),
+    ...(context.turnReplied ? { turnReplied: eductAfterTurnReplied(context.turnReplied) } : {})
+  }
 }
