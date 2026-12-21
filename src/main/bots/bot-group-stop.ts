@@ -7,8 +7,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import { getActiveRpcCaller } from '../runtime/rpc/callers/active-call'
 import { eductRecheckRoomStop } from '../educt/roles/educt-room-stop'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
-import { recordTurnError } from './bot-group-delivery'
-import { stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
+import { recordTurnError, stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 /** The cutoff and the cancels are one room operation, so a send at the new revision cannot start
